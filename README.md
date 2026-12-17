@@ -24,8 +24,8 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 ```
 
-The initial library has no dependencies or tests. The first tests will cover
-[sample dimensions](CODEBASE.md#frame-path).
+Run `cargo test --locked --lib frame_size` to check the [sample dimensions](CODEBASE.md#frame-path)
+for all four terminal character sets.
 
 ## Start here
 

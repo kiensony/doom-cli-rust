@@ -1,6 +1,6 @@
 # Rust port checklist
 
-**Next function** — [Compute the sample grid with `layout::frame_size`](HOW_TO_IMPLEMENT_FUNCTION.md#define-the-function).
+**Next task** — Validate an indexed frame before sampling it.
 The first visible milestone is a synthetic color pattern rendered in a terminal.
 It needs no engine or game data.
 
@@ -19,7 +19,7 @@ and review the diff. Check the box with the change and make
 
 ## 2. Render a frame in memory
 
-- [ ] Implement [`layout::frame_size`](HOW_TO_IMPLEMENT_FUNCTION.md#define-the-function). Test all four charsets at 80 columns, 81-column rounding, widths below 3 and overflow.
+- [x] Implement [`layout::frame_size`](HOW_TO_IMPLEMENT_FUNCTION.md#define-the-function). Test all four charsets at 80 columns, 81-column rounding, widths below 3 and overflow.
 - [ ] Validate an indexed frame. Accept 320 × 200 indices with a 256-entry palette and reject a short buffer before reading any pixels.
 - [ ] Implement nearest-neighbor sampling. Scale a 4 × 4 test grid to 2 × 2 and verify row-major source indices `[0, 2, 8, 10]`.
 - [ ] Resolve palette indices to RGB. Change one palette entry between frames and verify only the corresponding pixels change.
