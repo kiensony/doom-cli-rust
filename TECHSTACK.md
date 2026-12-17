@@ -73,3 +73,12 @@ The [engine interface](CODEBASE.md#engine-interface) accepts an in-process Rust
 implementation or a standalone DCR1 process over pipes. The frontend uses
 `rustix` polling for bounded pipe operations. Only synthetic data is required
 to build and run the included programs.
+
+## Measure a frame
+
+Run `cargo run --release --locked --example measure` from the repository root.
+The [measurement example](examples/measure.rs) warms the renderer and reports
+the median duration of five 100-frame batches at 80 columns. It measures
+sampling and encoding in memory. It excludes terminal writes and the engine
+process. The input and timestamps are fixed so byte counts are comparable
+between runs. Timing varies by machine and system load.
