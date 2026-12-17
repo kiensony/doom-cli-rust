@@ -59,6 +59,12 @@ The Rust decoder keeps Escape pending for 30 ms across polls instead of
 sleeping inside a read. It emits a lone Escape at timeout and discards a
 truncated control sequence. Raw carriage returns follow the newline mapping.
 
+Each held key has its own repeat estimate. The first press allows 500 ms
+before repeat, the first repeat allows 100 ms and later gaps update a
+smoothed period. All release deadlines include 20 ms of tolerance. This
+replaces the C backend’s shared measurement history and keeps tests independent
+of scheduler timing.
+
 ## Compatibility decisions
 
 | Area | Observed upstream behavior | Rust target and test |

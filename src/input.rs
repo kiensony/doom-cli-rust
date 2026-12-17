@@ -94,6 +94,53 @@ impl Decoder {
         }
     }
 }
+/// Timing for one key. Track delay separately from the subsequent repeat rate.
+pub struct RepeatTiming {
+    last: Duration,
+    phase: RepeatPhase,
+}
+
+enum RepeatPhase {
+    Pressed,
+    FirstRepeat,
+    Repeating(Duration),
+}
+
+impl RepeatTiming {
+    /// Start tracking at the first press, using time since session start.
+    pub fn press(now: Duration) -> Self {
+        Self {
+            last: now,
+            phase: RepeatPhase::Pressed,
+        }
+    }
+
+    /// The first gap includes the keyboard's startup delay. Estimate the
+    /// period only from later gaps and smooth jitter in the polling cadence.
+    pub fn repeat(&mut self, now: Duration) {
+        if now <= self.last {
+            return;
+        }
+        let gap = (now - self.last).clamp(Duration::from_millis(10), Duration::from_millis(500));
+        self.phase = match self.phase {
+            RepeatPhase::Pressed => RepeatPhase::FirstRepeat,
+            RepeatPhase::FirstRepeat => RepeatPhase::Repeating(gap),
+            RepeatPhase::Repeating(rate) => RepeatPhase::Repeating((rate * 3 + gap) / 4),
+        };
+        self.last = now;
+    }
+
+    /// Allow a 20 ms margin for polling and delivery jitter.
+    pub fn expired(&self, now: Duration) -> bool {
+        let delay = match self.phase {
+            RepeatPhase::Pressed => Duration::from_millis(500),
+            RepeatPhase::FirstRepeat => Duration::from_millis(100),
+            RepeatPhase::Repeating(rate) => rate,
+        };
+        now.saturating_sub(self.last) >= delay + Duration::from_millis(20)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -157,5 +204,44 @@ mod tests {
             [Key(b'A'), Key(b'B')]
         );
         assert_eq!(decode(&[(0, b"\x1b[\x1b[B")]), [Key::DOWN]);
+    }
+
+    fn ms(value: u64) -> Duration {
+        Duration::from_millis(value)
+    }
+
+    #[test]
+    fn repeat_tap_expires_after_the_initial_delay_with_tolerance() {
+        let tap = RepeatTiming::press(ms(100));
+        assert!(!tap.expired(ms(619)));
+        assert!(tap.expired(ms(620)));
+        assert!(tap.expired(Duration::MAX));
+    }
+
+    #[test]
+    fn repeat_uses_the_rate_after_a_delayed_first_repeat() {
+        let mut key = RepeatTiming::press(ms(0));
+        key.repeat(ms(400));
+        assert!(!key.expired(ms(519)));
+        assert!(key.expired(ms(520)));
+        key.repeat(ms(430));
+        key.repeat(ms(460));
+        assert!(!key.expired(ms(509)));
+        assert!(key.expired(ms(510)));
+    }
+
+    #[test]
+    fn repeat_timing_is_independent_and_ignores_coalesced_bytes() {
+        let mut fast = RepeatTiming::press(ms(0));
+        let mut slow = RepeatTiming::press(ms(0));
+        for key in [&mut fast, &mut slow] {
+            key.repeat(ms(300));
+        }
+        fast.repeat(ms(330));
+        fast.repeat(ms(330));
+        slow.repeat(ms(390));
+        assert!(fast.expired(ms(400)));
+        assert!(!slow.expired(ms(400)));
+        assert!(slow.expired(ms(500)));
     }
 }

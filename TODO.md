@@ -1,6 +1,6 @@
 # Rust port checklist
 
-**Next task** — Track repeat timing independently for each key.
+**Next task** — Emit exactly one release per accepted key press.
 The first visible milestone is a synthetic color pattern rendered in a terminal.
 It needs no engine or game data.
 
@@ -52,7 +52,7 @@ and review the diff. Check the box with the change and make
 
 - [x] Decode ordinary input bytes. Verify the special action and uppercase ASCII events for `z` arrive in order.
 - [x] Decode arrow keys across split reads. Test a lone Escape and an incomplete sequence with a controlled clock.
-- [ ] Track per-key repeat timing. Replay a quick tap and a held key without real sleeps.
+- [x] Track per-key repeat timing. Replay a quick tap and a held key without real sleeps.
 - [ ] Synthesize key releases. Check that each released key produces one release event and an idle poll produces none.
 - [ ] Drain events in order while rendering. Choose and test a queue overflow policy so keys cannot stay pressed indefinitely.
 
