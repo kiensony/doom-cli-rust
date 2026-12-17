@@ -1,0 +1,92 @@
+# Codebase and porting map
+
+The local repository currently contains guides and development skills. All
+`src/` paths below are proposed. Add each module with its first tested behavior.
+
+## C reference
+
+Use [ludocode/doom-cli at `018e1ed`][source] as the comparison point. All C
+paths below are relative to its `doomgeneric/` directory. The
+[CLI build][make] sets `DOOM_CLI` and a 320 × 200 source resolution.
+
+| C entry point | Proposed Rust home | Responsibility |
+| --- | --- | --- |
+| [`parse_cli_options`][options] and [`M_CheckParmWithArgs`][args] | `src/cli.rs` | Parse display flags and retain engine arguments such as `-iwad` |
+| [`DG_Init`][init] | `src/layout.rs` | Convert character columns and charset to sample dimensions |
+| [`I_FinishUpdate`, `I_SetPalette`][video] and [`DG_DrawFrame`][frame] | `src/frame.rs` | Borrow indices and palette, scale and resolve RGB values |
+| [`color_8bit`, `output_colors`][color] and [`init_noise`][noise] | `src/color.rs` | Quantize color and apply optional noise |
+| [`draw_space`, `draw_half`, `draw_quadrant`, `draw_sextant`][draw] | `src/render.rs` | Select glyphs, foreground and background, then encode rows |
+| [`setup_io`][options], [`DG_SetWindowTitle`][loop] | `src/terminal.rs` | Own terminal modes, cursor state, writes and cleanup |
+| [`doomcli_read_input`, `simulate_release_events`][input] and [`DG_GetKey`][loop] | `src/input.rs` | Decode bytes incrementally and queue ordered press/release events |
+| [`doomgeneric_Create`][create], [`doomgeneric_Tick` and platform callbacks][api] | `src/main.rs`, `src/engine.rs` | Connect the frontend to an engine and provide time, frame and input callbacks |
+
+## Frame path
+
+The CLI build skips allocation of the generic `DG_ScreenBuffer`. It reads
+`I_VideoBuffer` directly, with one palette index per pixel and 256 current
+palette entries. A palette change can alter the visible frame even when all
+indices stay the same.
+
+1. Compute the **sample grid** before allocating space. For a positive column
+   count, the number of complete terminal rows is `columns / 3` rounded down.
+   Multiply columns and rows by the cell dimensions below.
+2. For each sample, select the source at `x * 320 / width` and
+   `y * 200 / height` using integer division. Look up the current RGB color.
+3. Group samples into terminal cells. A half block uses the upper sample as
+   foreground and the lower one as background. Larger groups use a brightness
+   split to choose two colors and a glyph.
+4. Encode UTF-8 and ANSI bytes in a reusable buffer, reset attributes at row
+   boundaries and write the frame. Count stats lines separately from image rows.
+
+| `-charset` | Samples per cell | Sample grid at 80 columns | Image cells |
+| --- | --- | --- | --- |
+| `space` | 1 × 1 | 80 × 26 | 80 × 26 |
+| `half` | 1 × 2 | 80 × 52 | 80 × 26 |
+| `quadrant` | 2 × 2 | 160 × 52 | 80 × 26 |
+| `sextant` | 2 × 3 | 160 × 78 | 80 × 26 |
+
+## Input path
+
+Bytes may arrive across reads. Preserve partial escape sequences, distinguish
+a lone Escape from an arrow key and translate ordinary keys. For example,
+`z` produces a special action and an uppercase ASCII event. Retain per-key
+timing to infer releases from missing repeats. The [engine input loop][events]
+drains one queued event per successful call. Keep input polling responsive
+during rendering, since the [CLI hook][hook] also runs between rows.
+
+## Compatibility decisions
+
+| Area | Observed upstream behavior | Rust target and test |
+| --- | --- | --- |
+| Defaults | 80 columns, sextant, 24-bit color, effective noise off | An empty argument list selects these settings |
+| Argument spelling | Flag names are case-insensitive, mode values are case-sensitive | Accept `-CHARSET half`, reject `-charset HALF` |
+| Colors | `24bit`, `8bit`, `4bit`, `3bit`, `light`, `dark` | Reject `light` and `dark` unless using `sextant` |
+| Scaling | The [README][readme] describes filters. The [parser][options] rejects explicit `-filter` and the draw loop uses nearest sampling | Test a known source pixel and return a clear unsupported-option error |
+| Noise | `-noise on/off` and `-noise-speed` exist. Default interval is 75 ms. `-noise-strength` is unimplemented | Test fixed timestamps and reject an explicit strength |
+| Invalid input | C uses `atoi` and aborts on some bad options | Deliberate change — validate dimensions and arguments before changing the terminal, then report errors without aborting |
+
+## Suggested build order
+
+Start with layout, then test palette lookup and sampling on synthetic frames.
+Render a two-color half block into memory before adding terminal I/O. Add
+the other charsets, color modes and input handling incrementally. Exercise
+cleanup in a real terminal before connecting an engine. See [HANDOFF.md](HANDOFF.md)
+for the current task.
+
+[source]: https://github.com/ludocode/doom-cli/tree/018e1edf67a093f8ac48e57591eb934e9bc01b26/doomgeneric
+[make]: https://github.com/ludocode/doom-cli/blob/018e1edf67a093f8ac48e57591eb934e9bc01b26/doomgeneric/Makefile.cli
+[options]: https://github.com/ludocode/doom-cli/blob/018e1edf67a093f8ac48e57591eb934e9bc01b26/doomgeneric/doomgeneric_cli.c#L1216-L1337
+[args]: https://github.com/ludocode/doom-cli/blob/018e1edf67a093f8ac48e57591eb934e9bc01b26/doomgeneric/m_argv.c#L43-L56
+[init]: https://github.com/ludocode/doom-cli/blob/018e1edf67a093f8ac48e57591eb934e9bc01b26/doomgeneric/doomgeneric_cli.c#L1339-L1385
+[video]: https://github.com/ludocode/doom-cli/blob/018e1edf67a093f8ac48e57591eb934e9bc01b26/doomgeneric/i_video.c#L266-L368
+[frame]: https://github.com/ludocode/doom-cli/blob/018e1edf67a093f8ac48e57591eb934e9bc01b26/doomgeneric/doomgeneric_cli.c#L1416-L1544
+[color]: https://github.com/ludocode/doom-cli/blob/018e1edf67a093f8ac48e57591eb934e9bc01b26/doomgeneric/doomgeneric_cli.c#L439-L717
+[noise]: https://github.com/ludocode/doom-cli/blob/018e1edf67a093f8ac48e57591eb934e9bc01b26/doomgeneric/doomgeneric_cli.c#L309-L360
+[draw]: https://github.com/ludocode/doom-cli/blob/018e1edf67a093f8ac48e57591eb934e9bc01b26/doomgeneric/doomgeneric_cli.c#L725-L1214
+[loop]: https://github.com/ludocode/doom-cli/blob/018e1edf67a093f8ac48e57591eb934e9bc01b26/doomgeneric/doomgeneric_cli.c#L1930-L1979
+[input]: https://github.com/ludocode/doom-cli/blob/018e1edf67a093f8ac48e57591eb934e9bc01b26/doomgeneric/doomgeneric_cli.c#L1578-L1874
+[create]: https://github.com/ludocode/doom-cli/blob/018e1edf67a093f8ac48e57591eb934e9bc01b26/doomgeneric/doomgeneric.c
+[api]: https://github.com/ludocode/doom-cli/blob/018e1edf67a093f8ac48e57591eb934e9bc01b26/doomgeneric/doomgeneric.h
+[events]: https://github.com/ludocode/doom-cli/blob/018e1edf67a093f8ac48e57591eb934e9bc01b26/doomgeneric/i_input.c#L279-L319
+[hook]: https://github.com/ludocode/doom-cli/blob/018e1edf67a093f8ac48e57591eb934e9bc01b26/doomgeneric/doomtype.h#L100-L113
+[readme]: https://github.com/ludocode/doom-cli/blob/018e1edf67a093f8ac48e57591eb934e9bc01b26/README.md#options
