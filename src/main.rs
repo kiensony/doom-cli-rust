@@ -107,6 +107,7 @@ fn live(frontend: &mut Frontend, engine: &mut dyn Engine, requested: usize) -> i
     let mut session = Session::start(&stdin, io::stdout().lock())?;
     let start = Instant::now();
     let mut next = Duration::ZERO;
+    let mut visible = true;
     let mut bytes = [0; 256];
     while !stop.load(Ordering::Relaxed) {
         let Some(n) = session.read(&mut bytes)? else {
@@ -124,14 +125,23 @@ fn live(frontend: &mut Frontend, engine: &mut dyn Engine, requested: usize) -> i
             if size.ws_row > 0 {
                 columns = columns.min(usize::from(size.ws_row) * 3 + 2);
             }
-            if frontend.set_columns(columns).map_err(io::Error::other)? {
+            // Keep ticking at the smallest valid grid while the window
+            // cannot fit even one row. Input, including quit, stays live.
+            let fits = columns >= 3;
+            let resized = frontend
+                .set_columns(columns.max(3))
+                .map_err(io::Error::other)?;
+            if resized || fits != visible {
                 session.clear()?;
             }
+            visible = fits;
             let Some(frame) = frontend.tick(engine, now)? else {
                 break;
             };
-            // The last line feed would scroll a frame that exactly fits.
-            session.present(frame.strip_suffix(b"\n").unwrap_or(frame))?;
+            if visible {
+                // The last line feed would scroll a frame that exactly fits.
+                session.present(frame.strip_suffix(b"\n").unwrap_or(frame))?;
+            }
             next = now + TICK;
         }
         let remaining = next.saturating_sub(start.elapsed());

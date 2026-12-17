@@ -75,6 +75,19 @@ impl Live {
         );
     }
 
+    fn resize(&self, cols: u16, rows: u16) {
+        rustix::termios::tcsetwinsize(
+            &self.pair.user,
+            rustix::termios::Winsize {
+                ws_row: rows,
+                ws_col: cols,
+                ws_xpixel: 0,
+                ws_ypixel: 0,
+            },
+        )
+        .unwrap();
+    }
+
     fn check_exit(mut self, success: bool) {
         self.wait_for(b"\x1b[?25h\x1b[?1049l");
         let deadline = Instant::now() + Duration::from_secs(5);
@@ -134,19 +147,25 @@ fn live_view_shrinks_and_grows_with_a_terminal_resize() {
         (8, 2, b"\x1b[48;2;0;0;255m \x1b[0m\r\n"),
         (6, 1, b"\x1b[48;2;0;0;255m \x1b[0m\x1b[?2026l"),
     ] {
-        rustix::termios::tcsetwinsize(
-            &live.pair.user,
-            rustix::termios::Winsize {
-                ws_row: rows,
-                ws_col: cols,
-                ws_xpixel: 0,
-                ws_ypixel: 0,
-            },
-        )
-        .unwrap();
+        live.resize(cols, rows);
         live.wait_for(b"\x1b[2J");
         live.wait_for(needle);
     }
+    live.send(b"q");
+    live.check_exit(true);
+}
+
+#[test]
+fn tiny_window_keeps_input_live_until_a_row_fits_again() {
+    let mut live = Live::start(&["--live"]);
+    live.wait_for(b"\x1b[?2026l");
+    live.resize(2, 1);
+    live.wait_for(b"\x1b[2J");
+    live.send(b"\x1b[D");
+    live.resize(6, 2);
+    live.wait_for(b"\x1b[H\x1b[48;2;255;255;0m ");
+    live.resize(1, 1);
+    live.wait_for(b"\x1b[2J");
     live.send(b"q");
     live.check_exit(true);
 }

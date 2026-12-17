@@ -22,6 +22,8 @@ cargo run --locked -- --live -charset half
 Press **Left** or **Right** to rotate the colors and **Space** to toggle
 automatic cycling. **Q**, **Escape** or **Ctrl+C** returns to the shell.
 The image shrinks to fit the terminal and grows back up to the requested width.
+If the window is narrower than three columns the image disappears until you
+widen it. The controls stay active.
 
 To print one frame and exit, run `cargo run --locked`. The [library example](examples/color_bars.rs)
 prints 80 columns and 26 rows of true-color half blocks.

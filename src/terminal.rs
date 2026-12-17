@@ -89,7 +89,8 @@ impl<'a, W: io::Write> Session<'a, W> {
     /// Remove stale rows when the next frame changes dimensions.
     pub fn clear(&mut self) -> io::Result<()> {
         self.last_frame.clear();
-        self.output.write_all(b"\x1b[2J")
+        self.output.write_all(b"\x1b[2J")?;
+        self.output.flush()
     }
 
     /// Bracket each changed frame with synchronized updates at the origin.
