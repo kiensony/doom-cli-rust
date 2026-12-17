@@ -45,6 +45,44 @@ impl Rgb {
     }
 }
 
+impl Rgb {
+    fn nearest_code(self, palette: &[Rgb]) -> u8 {
+        let (index, _) = palette
+            .iter()
+            .enumerate()
+            .min_by_key(|(_, color)| self.distance(**color))
+            .expect("the terminal palette is never empty");
+        if index < 8 {
+            30 + index as u8
+        } else {
+            90 + (index - 8) as u8
+        }
+    }
+
+    /// Return an ANSI foreground code using the VGA palette.
+    pub(crate) fn ansi16(self) -> u8 {
+        const VGA: [Rgb; 16] = [
+            Rgb(0, 0, 0),
+            Rgb(170, 0, 0),
+            Rgb(0, 170, 0),
+            Rgb(170, 85, 0),
+            Rgb(0, 0, 170),
+            Rgb(170, 0, 170),
+            Rgb(0, 170, 170),
+            Rgb(170, 170, 170),
+            Rgb(85, 85, 85),
+            Rgb(255, 85, 85),
+            Rgb(85, 255, 85),
+            Rgb(255, 255, 85),
+            Rgb(85, 85, 255),
+            Rgb(255, 85, 255),
+            Rgb(85, 255, 255),
+            Rgb(255, 255, 255),
+        ];
+        self.nearest_code(&VGA)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -65,6 +103,23 @@ mod tests {
             (Rgb(48, 0, 255), 57),
         ] {
             assert_eq!(color.ansi256(), index, "{color:?}");
+        }
+    }
+
+    #[test]
+    fn ansi16_prefers_vga_grays_and_switches_at_the_red_midpoint() {
+        for (color, code) in [
+            (Rgb(0, 0, 0), 30),
+            (Rgb(255, 255, 255), 97),
+            (Rgb(85, 85, 85), 90),
+            (Rgb(170, 170, 170), 37),
+            (Rgb(85, 0, 0), 30),
+            (Rgb(86, 0, 0), 31),
+            (Rgb(170, 85, 0), 33),
+            (Rgb(255, 85, 85), 91),
+            (Rgb(85, 85, 255), 94),
+        ] {
+            assert_eq!(color.ansi16(), code, "{color:?}");
         }
     }
 }

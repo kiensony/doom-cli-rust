@@ -64,6 +64,7 @@ impl Cell {
                 continue;
             };
             match mode {
+                ColorMode::Ansi16 => write!(output, "\x1b[{}m", rgb.ansi16() + (plane - 38)),
                 ColorMode::Ansi256 => write!(output, "\x1b[{plane};5;{}m", rgb.ansi256()),
                 _ => write!(output, "\x1b[{plane};2;{r};{g};{b}m"),
             }
@@ -454,5 +455,12 @@ mod tests {
         let row = renderer.render(&frame, &options).unwrap();
         let expected = "\x1b[38;5;196m\x1b[48;5;244m▀".repeat(3) + "\x1b[0m\n";
         assert_eq!(std::str::from_utf8(row).unwrap(), expected);
+    }
+
+    #[test]
+    fn ansi16_uses_bright_sgr_codes_for_backgrounds() {
+        let mut bytes = Vec::new();
+        Cell::half(Rgb(85, 85, 85), Rgb(255, 255, 255)).encode(&mut bytes, ColorMode::Ansi16);
+        assert_eq!(bytes, "\x1b[90m\x1b[107m▀".as_bytes());
     }
 }
