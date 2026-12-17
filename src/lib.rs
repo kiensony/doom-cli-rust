@@ -4,6 +4,7 @@ pub mod cli;
 mod color;
 pub mod demo;
 pub mod frame;
+pub mod input;
 pub mod layout;
 pub mod render;
 pub mod terminal;

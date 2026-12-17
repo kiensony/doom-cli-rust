@@ -1,6 +1,6 @@
 # Rust port checklist
 
-**Next task** — Decode ordinary terminal keys into ordered input events.
+**Next task** — Decode arrow keys and expire partial escape sequences.
 The first visible milestone is a synthetic color pattern rendered in a terminal.
 It needs no engine or game data.
 
@@ -50,7 +50,7 @@ and review the diff. Check the box with the change and make
 
 ## 5. Handle input and timing
 
-- [ ] Decode ordinary input bytes. Verify the special action and uppercase ASCII events for `z` arrive in order.
+- [x] Decode ordinary input bytes. Verify the special action and uppercase ASCII events for `z` arrive in order.
 - [ ] Decode arrow keys across split reads. Test a lone Escape and an incomplete sequence with a controlled clock.
 - [ ] Track per-key repeat timing. Replay a quick tap and a held key without real sleeps.
 - [ ] Synthesize key releases. Check that each released key produces one release event and an idle poll produces none.
