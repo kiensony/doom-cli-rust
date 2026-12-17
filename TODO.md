@@ -1,6 +1,6 @@
 # Rust port checklist
 
-**Next task** — Run the synthetic color bars in a terminal.
+**Next task** — Add space mode to the frame renderer.
 The first visible milestone is a synthetic color pattern rendered in a terminal.
 It needs no engine or game data.
 
@@ -35,7 +35,7 @@ and review the diff. Check the box with the change and make
 - [x] Choose a terminal backend and document it in [TECHSTACK.md](TECHSTACK.md). Verify nonblocking reads and restoration of the original settings.
 - [x] Implement session cleanup. Confirm colors, cursor visibility, echo and input mode recover on normal exit, write failure and Ctrl+C.
 - [x] Write buffered frames to stdout. Test short writes with a fake writer and keep diagnostics on stderr.
-- [ ] Add a runnable synthetic color-bar example. Document its command and verify the pattern and shell recovery in a real terminal.
+- [x] Add a runnable synthetic color-bar example. Document its command and verify the pattern and shell recovery in a real terminal.
 
 ## 4. Expand rendering coverage
 

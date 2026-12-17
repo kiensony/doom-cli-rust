@@ -2,16 +2,27 @@
 
 **Original project · [ludocode/doom-cli](https://github.com/ludocode/doom-cli)**
 
-This repository is the starting point for a Rust port of Ludocode’s terminal
+This repository is a Rust port in progress of Ludocode’s terminal
 frontend. The original C project builds on [DoomGeneric](https://github.com/ozkl/doomgeneric).
 
 The goal is to display indexed frames in a text terminal using ANSI colors and
 Unicode blocks, and turn terminal input into key presses and releases. The first
 milestone is a testable renderer that works with synthetic frames.
 
-**Status** — The Rust 2024 library builds with Cargo. There is no runnable
-binary, engine or game data here yet. For the working C version, see the
+**Status** — The Rust 2024 library and a standalone color-bar example run
+without an engine or game data. For the working C version, see the
 [original build and run instructions](https://github.com/ludocode/doom-cli#quick-start).
+
+## Try a frame
+
+Use a UTF-8 terminal with true color and at least 80 columns.
+
+```sh
+cargo run --locked --example color_bars
+```
+
+The example prints eight color bars, a reversed strip and a grayscale ramp,
+then returns to the shell. It writes 26 rows of upper half blocks.
 
 ## Build and check
 

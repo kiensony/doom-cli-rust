@@ -1,7 +1,8 @@
 # Codebase and porting map
 
-The Cargo library starts in [`src/lib.rs`](src/lib.rs). All modules in the table
-below are proposed. Add each module with its first tested behavior.
+The Cargo library starts in [`src/lib.rs`](src/lib.rs). The
+[standalone example](examples/color_bars.rs) shows how to render a borrowed
+indexed frame. Input decoding and engine integration are planned.
 
 ## C reference
 
@@ -9,7 +10,7 @@ Use [ludocode/doom-cli at `018e1ed`][source] as the comparison point. All C
 paths below are relative to its `doomgeneric/` directory. The
 [CLI build][make] sets `DOOM_CLI` and a 320 × 200 source resolution.
 
-| C entry point | Proposed Rust home | Responsibility |
+| C entry point | Rust module | Responsibility |
 | --- | --- | --- |
 | [`parse_cli_options`][options] and [`M_CheckParmWithArgs`][args] | `src/cli.rs` | Parse display flags and retain engine arguments such as `-iwad` |
 | [`DG_Init`][init] | `src/layout.rs` | Convert character columns and charset to sample dimensions |
