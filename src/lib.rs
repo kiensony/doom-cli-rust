@@ -1,6 +1,7 @@
 //! Terminal rendering and input for doom-cli-rust.
 
 pub mod cli;
+mod color;
 pub mod demo;
 pub mod frame;
 pub mod layout;

@@ -32,6 +32,31 @@ impl Cell {
         }
     }
 
+    // Select the foreground by comparing each pixel to the average luma.
+    // Equal-luma cells have no bright pixels and use a solid background.
+    fn grouped<const N: usize>(pixels: [Rgb; N], glyph: fn(usize) -> char) -> Self {
+        let luma = pixels.map(Rgb::luma);
+        let mean = luma.iter().sum::<u32>() / N as u32;
+        let mut mask = 0;
+        let mut groups = [[0u16; 4]; 2];
+        for (i, Rgb(r, g, b)) in pixels.into_iter().enumerate() {
+            let bright = usize::from(luma[i] > mean);
+            mask |= bright << i;
+            let [red, green, blue, count] = &mut groups[bright];
+            *red += u16::from(r);
+            *green += u16::from(g);
+            *blue += u16::from(b);
+            *count += 1;
+        }
+        let [background, foreground] = groups
+            .map(|[r, g, b, n]| (n > 0).then(|| Rgb((r / n) as u8, (g / n) as u8, (b / n) as u8)));
+        Self {
+            glyph: glyph(mask),
+            foreground,
+            background: background.expect("at least one pixel is at or below the mean"),
+        }
+    }
+
     /// Append ANSI true-color attributes followed by one UTF-8 glyph.
     pub fn encode(self, output: &mut Vec<u8>) {
         if let Some(Rgb(r, g, b)) = self.foreground {
@@ -62,7 +87,7 @@ impl std::fmt::Display for RenderError {
             Self::Layout(e) => e.fmt(f),
             Self::Frame(e) => e.fmt(f),
             Self::TooWide => write!(f, "maximum frame width is {MAX_COLUMNS} columns"),
-            Self::UnsupportedCharset => f.write_str("this renderer supports space and half blocks"),
+            Self::UnsupportedCharset => f.write_str("sextant rendering is unavailable"),
             Self::MonochromeNeedsSextant => {
                 f.write_str("light and dark colors require -charset sextant")
             }
@@ -98,6 +123,15 @@ impl Renderer {
                 let cell = match options.charset {
                     Charset::Space => Cell::space(rows[x]),
                     Charset::Half => Cell::half(rows[x], rows[x + grid.width]),
+                    Charset::Quadrant => Cell::grouped(
+                        [
+                            rows[x],
+                            rows[x + 1],
+                            rows[x + grid.width],
+                            rows[x + grid.width + 1],
+                        ],
+                        quadrant_glyph,
+                    ),
                     _ => return Err(RenderError::UnsupportedCharset),
                 };
                 cell.encode(&mut self.bytes);
@@ -157,6 +191,13 @@ impl DisplayOptions {
         }
         frame_size(self.columns, self.charset).map_err(RenderError::Layout)
     }
+}
+
+fn quadrant_glyph(mask: usize) -> char {
+    const GLYPHS: [char; 16] = [
+        ' ', '▘', '▝', '▀', '▖', '▌', '▞', '▛', '▗', '▚', '▐', '▜', '▄', '▙', '▟', '█',
+    ];
+    GLYPHS[mask]
 }
 
 #[cfg(test)]
@@ -256,6 +297,59 @@ mod tests {
         assert_eq!(
             row,
             b"\x1b[48;2;240;10;30m \x1b[48;2;0;0;0m \x1b[48;2;240;10;30m \x1b[0m\n"
+        );
+    }
+
+    #[test]
+    fn quadrant_masks_follow_row_major_bit_order() {
+        // Code points for TL, TR, BL and BR (bit 0 through bit 3).
+        let expected = [
+            ' ', '▘', '▝', '▀', '▖', '▌', '▞', '▛', '▗', '▚', '▐', '▜', '▄', '▙', '▟', '█',
+        ];
+        for (mask, want) in expected.into_iter().enumerate() {
+            assert_eq!(quadrant_glyph(mask), want, "mask {mask:04b}");
+            let on = Rgb(0, 255, 0);
+            let off = Rgb(0, 0, 255);
+            let pixels =
+                std::array::from_fn::<_, 4, _>(|bit| if mask & (1 << bit) != 0 { on } else { off });
+            let cell = Cell::grouped(pixels, quadrant_glyph);
+            if mask == 15 || mask == 0 {
+                assert_eq!(cell.glyph, ' ');
+                assert_eq!(cell.background, pixels[0]);
+            } else {
+                assert_eq!(cell.glyph, want);
+                assert_eq!((cell.foreground, cell.background), (Some(on), off));
+            }
+        }
+    }
+
+    #[test]
+    fn quadrant_averages_the_bright_and_dark_groups_independently() {
+        let mut palette = [Rgb::default(); 256];
+        palette[1] = Rgb(255, 255, 255);
+        palette[2] = Rgb(205, 205, 205);
+        palette[3] = Rgb(10, 20, 30);
+        // White top left and gray bottom right, then solid white and black.
+        let pixels = [1, 3, 1, 1, 0, 0, 0, 2, 1, 1, 0, 0];
+        let frame = IndexedFrame::new(
+            FrameSize {
+                width: 6,
+                height: 2,
+            },
+            6,
+            &pixels,
+            &palette,
+        )
+        .unwrap();
+        let mut renderer = Renderer::default();
+        let options = DisplayOptions {
+            charset: Charset::Quadrant,
+            ..half(3)
+        };
+        let row = renderer.render(&frame, &options).unwrap();
+        assert_eq!(
+            std::str::from_utf8(row).unwrap(),
+            "\x1b[38;2;230;230;230m\x1b[48;2;5;10;15m▚\x1b[48;2;255;255;255m \x1b[48;2;0;0;0m \x1b[0m\n"
         );
     }
 }
