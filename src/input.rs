@@ -1,5 +1,6 @@
 //! Incremental terminal input translated into DoomGeneric key events.
 
+use std::collections::VecDeque;
 use std::time::Duration;
 
 /// A DoomGeneric key code. Ordinary keys use uppercase ASCII.
@@ -141,6 +142,48 @@ impl RepeatTiming {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyEvent {
+    Press(Key),
+    Release(Key),
+}
+
+/// Converts timed byte batches into a stream of key transitions.
+#[derive(Default)]
+pub struct Input {
+    decoder: Decoder,
+    held: Vec<(Key, RepeatTiming)>,
+    events: VecDeque<KeyEvent>,
+}
+
+impl Input {
+    /// Process new input and expire old presses, including when bytes is empty.
+    /// An expired key must be released before a new press can be delivered.
+    pub fn feed(&mut self, bytes: &[u8], now: Duration) {
+        self.held.retain(|(key, timing)| {
+            if timing.expired(now) {
+                self.events.push_back(KeyEvent::Release(*key));
+                false
+            } else {
+                true
+            }
+        });
+        self.decoder.feed(bytes, now, |key| {
+            if let Some((_, timing)) = self.held.iter_mut().find(|(k, _)| *k == key) {
+                timing.repeat(now);
+            } else {
+                self.held.push((key, RepeatTiming::press(now)));
+                self.events.push_back(KeyEvent::Press(key));
+            }
+        });
+    }
+
+    /// Remove the oldest pending event, or return None on an idle poll.
+    pub fn next_event(&mut self) -> Option<KeyEvent> {
+        self.events.pop_front()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -243,5 +286,34 @@ mod tests {
         assert!(fast.expired(ms(400)));
         assert!(!slow.expired(ms(400)));
         assert!(slow.expired(ms(500)));
+    }
+
+    #[test]
+    fn release_is_sent_once_after_a_tap_and_never_on_idle_polls() {
+        let mut input = Input::default();
+        input.feed(b"z", ms(0));
+        assert_eq!(input.next_event(), Some(KeyEvent::Press(Key::FIRE)));
+        assert_eq!(input.next_event(), Some(KeyEvent::Press(Key(b'Z'))));
+        input.feed(b"", ms(519));
+        assert_eq!(input.next_event(), None);
+        input.feed(b"", ms(520));
+        assert_eq!(input.next_event(), Some(KeyEvent::Release(Key::FIRE)));
+        assert_eq!(input.next_event(), Some(KeyEvent::Release(Key(b'Z'))));
+        input.feed(b"", ms(1100));
+        assert_eq!(input.next_event(), None);
+    }
+
+    #[test]
+    fn release_precedes_a_new_press_after_a_gap() {
+        let mut input = Input::default();
+        for time in [0, 400, 440, 480] {
+            input.feed(b"\x1b[A", ms(time));
+        }
+        assert_eq!(input.next_event(), Some(KeyEvent::Press(Key::UP)));
+        assert_eq!(input.next_event(), None);
+        input.feed(b"\x1b[A", ms(545));
+        assert_eq!(input.next_event(), Some(KeyEvent::Release(Key::UP)));
+        assert_eq!(input.next_event(), Some(KeyEvent::Press(Key::UP)));
+        assert_eq!(input.next_event(), None);
     }
 }
