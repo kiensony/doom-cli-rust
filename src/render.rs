@@ -163,8 +163,14 @@ impl Renderer {
         let grid = options.grid()?;
         let (cell_width, cell_height) = options.charset.samples_per_cell();
         self.samples.clear();
-        self.samples
-            .extend(frame.samples(grid).map_err(RenderError::Frame)?);
+        match options.filter {
+            Filter::Nearest => self
+                .samples
+                .extend(frame.samples(grid).map_err(RenderError::Frame)?),
+            Filter::Box => self
+                .samples
+                .extend(frame.box_samples(grid).map_err(RenderError::Frame)?),
+        }
         if options.noise_enabled() {
             let phase = elapsed
                 .as_nanos()
@@ -234,11 +240,19 @@ impl ColorMode {
     }
 }
 
+/// How to turn source pixels into the sample grid before dithering.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Filter {
+    Nearest,
+    Box,
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct DisplayOptions {
     pub columns: usize,
     pub charset: Charset,
     pub color: ColorMode,
+    pub filter: Filter,
     pub noise: bool,
     pub noise_speed: Duration,
 }
@@ -249,6 +263,7 @@ impl Default for DisplayOptions {
             columns: 80,
             charset: Charset::Sextant,
             color: ColorMode::TrueColor,
+            filter: Filter::Nearest,
             noise: true,
             noise_speed: Duration::from_millis(75),
         }

@@ -1,4 +1,4 @@
-//! Single-dash display options and lossless forwarding to an engine.
+//! Parse display options, Rust extensions and arguments for an engine.
 
 use std::collections::HashSet;
 use std::ffi::OsString;
@@ -6,7 +6,7 @@ use std::num::NonZeroU32;
 use std::time::Duration;
 
 use crate::layout::Charset;
-use crate::render::{ColorMode, DisplayOptions, RenderError};
+use crate::render::{ColorMode, DisplayOptions, Filter, RenderError};
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub enum Mode {
@@ -40,6 +40,10 @@ impl std::fmt::Display for ParseError {
             Self::ConflictingModes => f.write_str("choose one of --demo, --live or --engine"),
             Self::Missing(name) => write!(f, "{name} needs a value"),
             Self::Invalid(name, value) => write!(f, "invalid value {value:?} for {name}"),
+            Self::Unsupported(name) if name == "-filter" => write!(
+                f,
+                "{name} is unsupported. Use --filter nearest or --filter box"
+            ),
             Self::Unsupported(name) => write!(f, "{name} is unsupported"),
             Self::Display(error) => error.fmt(f),
         }
@@ -90,7 +94,8 @@ impl Cli {
                     break;
                 }
                 "-filter" | "-noise-strength" => return Err(ParseError::Unsupported(name)),
-                "-columns" | "-charset" | "-color" | "-noise" | "-noise-speed" | "--frames" => {}
+                "-columns" | "-charset" | "-color" | "-noise" | "-noise-speed" | "--frames"
+                | "--filter" => {}
                 _ => {
                     cli.engine_args.push(arg);
                     continue;
@@ -107,6 +112,8 @@ impl Cli {
             let text = value.to_str().ok_or_else(invalid)?;
             match (name.as_str(), text) {
                 ("--frames", n) => cli.frames = Some(n.parse().map_err(|_| invalid())?),
+                ("--filter", "nearest") => cli.display.filter = Filter::Nearest,
+                ("--filter", "box") => cli.display.filter = Filter::Box,
                 ("-columns", n) => cli.display.columns = n.parse().map_err(|_| invalid())?,
                 ("-charset", "space") => cli.display.charset = Charset::Space,
                 ("-charset", "half") => cli.display.charset = Charset::Half,

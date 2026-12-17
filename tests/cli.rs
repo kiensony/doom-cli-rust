@@ -57,3 +57,35 @@ fn failures_go_to_stderr_before_any_terminal_bytes() {
         assert!(!out.stderr.is_empty());
     }
 }
+
+#[test]
+fn filter_option_selects_rgb_averaging_without_changing_the_default() {
+    let render = |extra: &[&str]| {
+        let mut args = vec!["-columns", "3", "-charset", "space"];
+        args.extend_from_slice(extra);
+        run(&args)
+    };
+    let nearest = render(&["--filter", "nearest"]);
+    assert!(nearest.status.success(), "{:?}", nearest.stderr);
+    assert_eq!(nearest.stdout, render(&[]).stdout);
+    assert_eq!(
+        nearest.stdout,
+        b"\x1b[48;2;255;255;255m \x1b[48;2;0;255;255m \x1b[48;2;255;0;0m \x1b[0m\n"
+    );
+    let filtered = render(&["--filter", "box"]);
+    assert!(filtered.status.success(), "{:?}", filtered.stderr);
+    assert_eq!(
+        filtered.stdout,
+        b"\x1b[48;2;148;185;130m \x1b[48;2;128;128;128m \x1b[48;2;107;70;125m \x1b[0m\n"
+    );
+    for args in [
+        vec!["--filter"],
+        vec!["--filter", "bad"],
+        vec!["-filter", "box"],
+    ] {
+        let out = render(&args);
+        assert_eq!(out.status.code(), Some(2));
+        assert!(out.stdout.is_empty());
+        assert!(String::from_utf8(out.stderr).unwrap().contains("--filter"));
+    }
+}

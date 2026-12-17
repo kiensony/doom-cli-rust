@@ -51,6 +51,7 @@ Arguments following `--` pass straight through to that executable.
 | `-color MODE` | `24bit`, `8bit`, `4bit`, `3bit`, `light`, `dark` | `24bit` |
 | `-noise MODE` | `on` or `off` | On except in true color |
 | `-noise-speed MS` | Positive interval between dither patterns | 75 ms |
+| `--filter MODE` | `nearest` or `box` to average colors over each sample area | `nearest` |
 | `--frames N` | Print a fixed number of frames without reading the terminal | One for the demo, interactive for `--live` and `--engine` |
 
 ### Troubleshooting

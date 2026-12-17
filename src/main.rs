@@ -19,6 +19,7 @@ doom-cli-rust [--demo | --live | --engine PATH] [options] [-- engine arguments]
     --live            Run interactive color bars in a terminal
     --engine PATH     Launch a DCR1 frame source
     --frames N        Print N frames without entering interactive mode
+    --filter MODE     nearest (default) or box for area-averaged RGB
     -columns N        Image width in cells, 3 to 1024 (default 80)
     -charset MODE     sextant (default), quadrant, half, space
     -color MODE       24bit (default), 8bit, 4bit, 3bit, light, dark
