@@ -40,11 +40,10 @@ impl std::fmt::Display for ParseError {
             Self::ConflictingModes => f.write_str("choose one of --demo, --live or --engine"),
             Self::Missing(name) => write!(f, "{name} needs a value"),
             Self::Invalid(name, value) => write!(f, "invalid value {value:?} for {name}"),
-            Self::Unsupported(name) if name == "-filter" => write!(
+            Self::Unsupported(name) => write!(
                 f,
-                "{name} is unsupported. Use --filter nearest or --filter box"
+                "{name} is unsupported. Use -{name} for the Rust extension"
             ),
-            Self::Unsupported(name) => write!(f, "{name} is unsupported"),
             Self::Display(error) => error.fmt(f),
         }
     }
@@ -95,7 +94,7 @@ impl Cli {
                 }
                 "-filter" | "-noise-strength" => return Err(ParseError::Unsupported(name)),
                 "-columns" | "-charset" | "-color" | "-noise" | "-noise-speed" | "--frames"
-                | "--filter" => {}
+                | "--filter" | "--noise-strength" => {}
                 _ => {
                     cli.engine_args.push(arg);
                     continue;
@@ -114,6 +113,9 @@ impl Cli {
                 ("--frames", n) => cli.frames = Some(n.parse().map_err(|_| invalid())?),
                 ("--filter", "nearest") => cli.display.filter = Filter::Nearest,
                 ("--filter", "box") => cli.display.filter = Filter::Box,
+                ("--noise-strength", n) => {
+                    cli.display.noise_strength = Some(n.parse().map_err(|_| invalid())?)
+                }
                 ("-columns", n) => cli.display.columns = n.parse().map_err(|_| invalid())?,
                 ("-charset", "space") => cli.display.charset = Charset::Space,
                 ("-charset", "half") => cli.display.charset = Charset::Half,

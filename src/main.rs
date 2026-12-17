@@ -15,20 +15,21 @@ use signal_hook::consts::signal::{SIGHUP, SIGINT, SIGTERM};
 const HELP: &str = "\
 doom-cli-rust [--demo | --live | --engine PATH] [options] [-- engine arguments]
 
-    --demo            Print one synthetic frame (default)
-    --live            Run interactive color bars in a terminal
-    --engine PATH     Launch a DCR1 frame source
-    --frames N        Print N frames without entering interactive mode
-    --filter MODE     nearest (default) or box for area-averaged RGB
-    -columns N        Image width in cells, 3 to 1024 (default 80)
-    -charset MODE     sextant (default), quadrant, half, space
-    -color MODE       24bit (default), 8bit, 4bit, 3bit, light, dark
-    -noise MODE       on (default) or off, ignored in 24bit
-    -noise-speed MS   Positive milliseconds per pattern (default 75)
-    -h, --help        Print this help
+    --demo              Print one synthetic frame (default)
+    --live              Run interactive color bars in a terminal
+    --engine PATH       Launch a DCR1 frame source
+    --frames N          Print N frames without entering interactive mode
+    --filter MODE       nearest (default) or box for area-averaged RGB
+    --noise-strength N  Dither amplitude, 0 to 100 (default varies by mode)
+    -columns N          Image width in cells, 3 to 1024 (default 80)
+    -charset MODE       sextant (default), quadrant, half, space
+    -color MODE         24bit (default), 8bit, 4bit, 3bit, light, dark
+    -noise MODE         on (default) or off, ignored in 24bit
+    -noise-speed MS     Positive milliseconds per pattern (default 75)
+    -h, --help          Print this help
 
 Light and dark require sextant. Use -- before literal engine options.
-In live color bars, arrows rotate, Space toggles cycling and Q or Esc exits.
+In live color bars, Left/Right rotate, Space toggles cycling and Q or Esc exits.
 ";
 
 const TICK: Duration = Duration::from_nanos(1_000_000_000 / 35);

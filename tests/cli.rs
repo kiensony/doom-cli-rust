@@ -89,3 +89,65 @@ fn filter_option_selects_rgb_averaging_without_changing_the_default() {
         assert!(String::from_utf8(out.stderr).unwrap().contains("--filter"));
     }
 }
+
+#[test]
+fn noise_strength_scales_dithering_and_respects_disabled_modes() {
+    let render = |color: &str, extra: &[&str]| {
+        let mut args = vec!["-columns", "24", "-color", color];
+        args.extend_from_slice(extra);
+        let out = run(&args);
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        out.stdout
+    };
+    let quiet = render("dark", &["-noise", "off"]);
+    assert_eq!(render("dark", &["--noise-strength", "0"]), quiet);
+    assert_eq!(
+        render("dark", &["-noise", "off", "--noise-strength", "100"]),
+        quiet
+    );
+    let full = render("dark", &["--noise-strength", "100"]);
+    let low = render("dark", &["--noise-strength", "20"]);
+    assert_ne!(full, low);
+    assert_ne!(low, quiet);
+    assert_eq!(
+        render("24bit", &["--noise-strength", "100"]),
+        render("24bit", &[])
+    );
+    for (mode, strength) in [
+        ("dark", "95"),
+        ("light", "95"),
+        ("3bit", "30"),
+        ("4bit", "20"),
+        ("8bit", "2"),
+    ] {
+        assert_eq!(
+            render(mode, &["--noise-strength", strength]),
+            render(mode, &[]),
+            "{mode}"
+        );
+    }
+}
+
+#[test]
+fn noise_strength_rejects_bad_values_before_terminal_setup() {
+    for args in [
+        vec!["--noise-strength"],
+        vec!["--noise-strength", "101"],
+        vec!["--noise-strength", "-1"],
+        vec!["--noise-strength", "10%"],
+        vec!["-noise-strength", "50"],
+    ] {
+        let out = run(&args);
+        assert_eq!(out.status.code(), Some(2));
+        assert!(out.stdout.is_empty());
+        assert!(
+            String::from_utf8(out.stderr)
+                .unwrap()
+                .contains("--noise-strength")
+        );
+    }
+}

@@ -116,6 +116,7 @@ pub enum RenderError {
     Layout(LayoutError),
     Frame(FrameError),
     TooWide,
+    InvalidNoiseStrength,
     MonochromeNeedsSextant,
 }
 
@@ -125,6 +126,7 @@ impl std::fmt::Display for RenderError {
             Self::Layout(e) => e.fmt(f),
             Self::Frame(e) => e.fmt(f),
             Self::TooWide => write!(f, "maximum frame width is {MAX_COLUMNS} columns"),
+            Self::InvalidNoiseStrength => f.write_str("--noise-strength must be between 0 and 100"),
             Self::MonochromeNeedsSextant => {
                 f.write_str("light and dark colors require -charset sextant")
             }
@@ -176,14 +178,14 @@ impl Renderer {
                 .as_nanos()
                 .checked_div(options.noise_speed.as_nanos())
                 .unwrap_or(0);
-            let strength = match options.color {
+            let strength = options.noise_strength.unwrap_or(match options.color {
                 ColorMode::TrueColor => 0,
                 ColorMode::Ansi256 => 2,
                 ColorMode::Ansi16 => 20,
                 ColorMode::Ansi8 => 30,
                 ColorMode::Light | ColorMode::Dark => 95,
-            };
-            dither(&mut self.samples, phase as u32, strength);
+            });
+            dither(&mut self.samples, phase as u32, i16::from(strength));
         }
         self.bytes.clear();
         for rows in self.samples.chunks_exact(grid.width * cell_height) {
@@ -254,6 +256,8 @@ pub struct DisplayOptions {
     pub color: ColorMode,
     pub filter: Filter,
     pub noise: bool,
+    /// Dither amplitude in percent, from 0 to 100. None uses the color mode default.
+    pub noise_strength: Option<u8>,
     pub noise_speed: Duration,
 }
 
@@ -265,6 +269,7 @@ impl Default for DisplayOptions {
             color: ColorMode::TrueColor,
             filter: Filter::Nearest,
             noise: true,
+            noise_strength: None,
             noise_speed: Duration::from_millis(75),
         }
     }
@@ -273,13 +278,16 @@ impl Default for DisplayOptions {
 impl DisplayOptions {
     /// True color always uses the original channels without dithering.
     pub fn noise_enabled(&self) -> bool {
-        self.noise && self.color != ColorMode::TrueColor
+        self.noise && self.color != ColorMode::TrueColor && self.noise_strength != Some(0)
     }
 
     /// Validate the display configuration before any terminal or allocation work.
     pub fn grid(&self) -> Result<FrameSize, RenderError> {
         if self.columns > MAX_COLUMNS {
             return Err(RenderError::TooWide);
+        }
+        if self.noise_strength.is_some_and(|n| n > 100) {
+            return Err(RenderError::InvalidNoiseStrength);
         }
         if self.color.monochrome() && self.charset != Charset::Sextant {
             return Err(RenderError::MonochromeNeedsSextant);

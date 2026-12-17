@@ -52,7 +52,12 @@ Arguments following `--` pass straight through to that executable.
 | `-noise MODE` | `on` or `off` | On except in true color |
 | `-noise-speed MS` | Positive interval between dither patterns | 75 ms |
 | `--filter MODE` | `nearest` or `box` to average colors over each sample area | `nearest` |
+| `--noise-strength N` | Dither amplitude from 0 through 100 percent | 2 for 8-bit, 20 for 4-bit, 30 for 3-bit, 95 for monochrome |
 | `--frames N` | Print a fixed number of frames without reading the terminal | One for the demo, interactive for `--live` and `--engine` |
+
+`--filter` and `--noise-strength` are Rust extensions. Use two leading
+dashes for both. Strength 0 disables dithering. True color and `-noise off`
+always skip it.
 
 ### Troubleshooting
 
