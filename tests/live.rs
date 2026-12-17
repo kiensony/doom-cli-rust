@@ -106,6 +106,8 @@ fn external_engine_responds_to_left_and_quit_in_a_terminal() {
     live.wait_for(b"\x1b[H\x1b[48;2;255;255;255m ");
     live.send(b"\x1b[D");
     live.wait_for(b"\x1b[H\x1b[48;2;255;255;0m ");
+    live.send(b"\x1bOC");
+    live.wait_for(b"\x1b[H\x1b[48;2;255;255;255m ");
     live.send(b"q");
     live.check_exit(true);
 }

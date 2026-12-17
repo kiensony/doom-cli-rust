@@ -62,9 +62,11 @@ timing to infer releases from missing repeats. The [engine input loop][events]
 drains one queued event per successful call. Keep input polling responsive
 during rendering, since the [CLI hook][hook] also runs between rows.
 
-The Rust decoder keeps Escape pending for 30 ms across polls instead of
-sleeping inside a read. It emits a lone Escape at timeout and discards a
-truncated control sequence. Raw carriage returns follow the newline mapping.
+The Rust decoder keeps Escape pending for 30 ms across polls. It accepts
+both normal cursor keys (CSI, ESC followed by a left bracket) and application
+cursor keys (SS3, ESC followed by O). It emits a lone Escape at timeout and
+discards a truncated control sequence. Raw carriage returns follow the
+newline mapping.
 
 Each held key has its own repeat estimate. The first press allows 500 ms
 before repeat, the first repeat allows 100 ms and later gaps update a

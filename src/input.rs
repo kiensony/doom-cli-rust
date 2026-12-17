@@ -51,12 +51,12 @@ enum Escape {
     #[default]
     Idle,
     Started(Duration),
-    Csi(Duration),
+    Sequence(Duration),
 }
 
 impl Decoder {
     /// Supply the time since session start, including on empty polls. Wait
-    /// up to 30 ms between escape bytes, then discard an unfinished CSI.
+    /// up to 30 ms between escape bytes, then discard an unfinished CSI or SS3 sequence.
     pub fn feed(&mut self, bytes: &[u8], now: Duration, mut emit: impl FnMut(Key)) {
         let expired = |at| now.saturating_sub(at) >= Duration::from_millis(30);
         match self.state {
@@ -64,23 +64,23 @@ impl Decoder {
                 self.state = Escape::Idle;
                 emit(Key::ESCAPE);
             }
-            Escape::Csi(at) if expired(at) => self.state = Escape::Idle,
+            Escape::Sequence(at) if expired(at) => self.state = Escape::Idle,
             _ => {}
         }
         for &byte in bytes {
             match std::mem::take(&mut self.state) {
-                Escape::Started(_) if byte == b'[' => {
-                    self.state = Escape::Csi(now);
+                Escape::Started(_) if matches!(byte, b'[' | b'O') => {
+                    self.state = Escape::Sequence(now);
                     continue;
                 }
                 Escape::Started(_) => emit(Key::ESCAPE),
-                Escape::Csi(_) if byte != 27 => {
+                Escape::Sequence(_) if byte != 27 => {
                     match byte {
                         b'A' => emit(Key::UP),
                         b'B' => emit(Key::DOWN),
                         b'C' => emit(Key::RIGHT),
                         b'D' => emit(Key::LEFT),
-                        0x20..=0x3f => self.state = Escape::Csi(now),
+                        0x20..=0x3f => self.state = Escape::Sequence(now),
                         _ => {}
                     }
                     continue;
@@ -95,6 +95,7 @@ impl Decoder {
         }
     }
 }
+
 /// Timing for one key. Track delay separately from the subsequent repeat rate.
 pub struct RepeatTiming {
     last: Duration,
@@ -232,6 +233,20 @@ mod tests {
             ]),
             [Key::UP, Key::DOWN, Key::RIGHT, Key::LEFT, Key(b'Q')]
         );
+    }
+
+    #[test]
+    fn application_cursor_arrows_do_not_trigger_escape_or_leak_text() {
+        assert_eq!(
+            decode(&[
+                (0, b"\x1bO"),
+                (5, b"D\x1b"),
+                (9, b"OC\x1bOA\x1bOB"),
+                (12, b"\x1bOPq"),
+            ]),
+            [Key::LEFT, Key::RIGHT, Key::UP, Key::DOWN, Key(b'Q')]
+        );
+        assert_eq!(decode(&[(0, b"\x1bO"), (40, b"a")]), [Key(b'A')]);
     }
 
     #[test]
