@@ -1,6 +1,6 @@
 # Rust port checklist
 
-**Next task** — Render complete half-block rows into a reusable buffer.
+**Next task** — Parse display options and preserve engine arguments.
 The first visible milestone is a synthetic color pattern rendered in a terminal.
 It needs no engine or game data.
 
@@ -24,7 +24,7 @@ and review the diff. Check the box with the change and make
 - [x] Implement nearest-neighbor sampling. Scale a 4 × 4 test grid to 2 × 2 and verify row-major source indices `[0, 2, 8, 10]`.
 - [x] Resolve palette indices to RGB. Change one palette entry between frames and verify only the corresponding pixels change.
 - [x] Encode a true-color half block. Verify a red upper sample and blue lower sample produce red foreground, blue background and `▀`.
-- [ ] Assemble complete rows into a reusable byte buffer. Test row resets, line endings and a second frame shorter than the first.
+- [x] Assemble complete rows into a reusable byte buffer. Test row resets, line endings and a second frame shorter than the first.
 
 **Milestone check** — An 80-column half-block frame produces 26 image rows of
 80 cells each. Verify output bytes in memory without opening a terminal.
