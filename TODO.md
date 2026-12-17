@@ -1,6 +1,6 @@
 # Rust port checklist
 
-**Next task** — Add space mode to the frame renderer.
+**Next task** — Encode all quadrant masks and choose foreground and background colors.
 The first visible milestone is a synthetic color pattern rendered in a terminal.
 It needs no engine or game data.
 
@@ -39,7 +39,7 @@ and review the diff. Check the box with the change and make
 
 ## 4. Expand rendering coverage
 
-- [ ] Add space mode. Check one background color per cell.
+- [x] Add space mode. Check one background color per cell.
 - [ ] Add quadrant mode. Test all 16 binary masks with a fixed pair of colors.
 - [ ] Add sextant mode. Test all 64 masks, including blank and full cells.
 - [ ] Add 8-bit, 4-bit and 3-bit color conversion separately. Test grayscale, channel extremes and palette boundaries for each.

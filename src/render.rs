@@ -14,6 +14,15 @@ pub struct Cell {
 }
 
 impl Cell {
+    /// A background-only cell works even without Unicode block glyphs.
+    pub fn space(background: Rgb) -> Self {
+        Self {
+            glyph: ' ',
+            foreground: None,
+            background,
+        }
+    }
+
     /// Place a foreground pixel above a background pixel.
     pub fn half(upper: Rgb, lower: Rgb) -> Self {
         Self {
@@ -43,6 +52,7 @@ pub enum RenderError {
     Layout(LayoutError),
     Frame(FrameError),
     TooWide,
+    UnsupportedCharset,
     MonochromeNeedsSextant,
 }
 
@@ -52,6 +62,7 @@ impl std::fmt::Display for RenderError {
             Self::Layout(e) => e.fmt(f),
             Self::Frame(e) => e.fmt(f),
             Self::TooWide => write!(f, "maximum frame width is {MAX_COLUMNS} columns"),
+            Self::UnsupportedCharset => f.write_str("this renderer supports space and half blocks"),
             Self::MonochromeNeedsSextant => {
                 f.write_str("light and dark colors require -charset sextant")
             }
@@ -69,27 +80,27 @@ pub struct Renderer {
 }
 
 impl Renderer {
-    /// Render a full half-block frame with a reset and newline after each row.
+    /// Render a complete frame with a reset and newline after each row.
     /// Reject unrenderable sizes before growing the buffers.
     pub fn render(
         &mut self,
         frame: &IndexedFrame<'_>,
-        columns: usize,
+        options: &DisplayOptions,
     ) -> Result<&[u8], RenderError> {
-        let grid = DisplayOptions {
-            columns,
-            charset: Charset::Half,
-            ..DisplayOptions::default()
-        }
-        .grid()?;
+        let grid = options.grid()?;
+        let (cell_width, cell_height) = options.charset.samples_per_cell();
         self.samples.clear();
         self.samples
             .extend(frame.samples(grid).map_err(RenderError::Frame)?);
         self.bytes.clear();
-        for rows in self.samples.chunks_exact(grid.width * 2) {
-            let (upper, lower) = rows.split_at(grid.width);
-            for (&top, &bottom) in upper.iter().zip(lower) {
-                Cell::half(top, bottom).encode(&mut self.bytes);
+        for rows in self.samples.chunks_exact(grid.width * cell_height) {
+            for x in (0..grid.width).step_by(cell_width) {
+                let cell = match options.charset {
+                    Charset::Space => Cell::space(rows[x]),
+                    Charset::Half => Cell::half(rows[x], rows[x + grid.width]),
+                    _ => return Err(RenderError::UnsupportedCharset),
+                };
+                cell.encode(&mut self.bytes);
             }
             self.bytes.extend_from_slice(b"\x1b[0m\n");
         }
@@ -152,6 +163,14 @@ impl DisplayOptions {
 mod tests {
     use super::*;
 
+    fn half(columns: usize) -> DisplayOptions {
+        DisplayOptions {
+            columns,
+            charset: Charset::Half,
+            ..DisplayOptions::default()
+        }
+    }
+
     #[test]
     fn half_block_sets_upper_foreground_and_lower_background() {
         let mut bytes = Vec::new();
@@ -175,7 +194,7 @@ mod tests {
         )
         .unwrap();
         let mut renderer = Renderer::default();
-        let large = renderer.render(&frame, 80).unwrap();
+        let large = renderer.render(&frame, &half(80)).unwrap();
         let rows = std::str::from_utf8(large)
             .unwrap()
             .split_terminator('\n')
@@ -185,7 +204,7 @@ mod tests {
             assert!(row.ends_with("\x1b[0m"));
             assert_eq!(row.matches('▀').count(), 80);
         }
-        let small = renderer.render(&frame, 3).unwrap();
+        let small = renderer.render(&frame, &half(3)).unwrap();
         let expected = "\x1b[38;2;255;0;0m\x1b[48;2;0;0;255m▀".repeat(3) + "\x1b[0m\n";
         assert_eq!(small, expected.as_bytes());
     }
@@ -205,12 +224,38 @@ mod tests {
         .unwrap();
         let mut renderer = Renderer::default();
         assert_eq!(
-            renderer.render(&frame, 2),
+            renderer.render(&frame, &half(2)),
             Err(RenderError::Layout(LayoutError::NoRows))
         );
         assert_eq!(
-            renderer.render(&frame, 10_000_000),
+            renderer.render(&frame, &half(10_000_000)),
             Err(RenderError::TooWide)
+        );
+    }
+
+    #[test]
+    fn space_mode_only_sets_one_background_per_cell() {
+        let mut palette = [Rgb::default(); 256];
+        palette[1] = Rgb(240, 10, 30);
+        let frame = IndexedFrame::new(
+            FrameSize {
+                width: 3,
+                height: 1,
+            },
+            3,
+            &[1, 0, 1],
+            &palette,
+        )
+        .unwrap();
+        let mut renderer = Renderer::default();
+        let options = DisplayOptions {
+            charset: Charset::Space,
+            ..half(3)
+        };
+        let row = renderer.render(&frame, &options).unwrap();
+        assert_eq!(
+            row,
+            b"\x1b[48;2;240;10;30m \x1b[48;2;0;0;0m \x1b[48;2;240;10;30m \x1b[0m\n"
         );
     }
 }
