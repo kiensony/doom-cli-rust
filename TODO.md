@@ -1,6 +1,6 @@
 # Rust port checklist
 
-**Next task** — Define the frame, palette, timing and input contract for an engine.
+**Next task** — Drive the frontend with a synthetic engine and timed input.
 The first visible milestone is a synthetic color pattern rendered in a terminal.
 It needs no engine or game data.
 
@@ -58,7 +58,7 @@ and review the diff. Check the box with the change and make
 
 ## 6. Connect and verify the frontend
 
-- [ ] Decide how the engine supplies frames, palette updates and timing, and how it receives key events. Record ownership and error handling in [CODEBASE.md](CODEBASE.md).
+- [x] Decide how the engine supplies frames, palette updates and timing, and how it receives key events. Record ownership and error handling in [CODEBASE.md](CODEBASE.md).
 - [ ] Exercise the interface with a fake engine that changes palettes, receives input and exits cleanly.
 - [ ] Connect a separately supplied engine. Verify startup, frame updates, input and shutdown with local data kept outside Git.
 - [ ] Test a local terminal and an SSH session. Record supported modes, font requirements and known limitations in [README.md](README.md).

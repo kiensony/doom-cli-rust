@@ -2,7 +2,8 @@
 
 The Cargo library starts in [`src/lib.rs`](src/lib.rs). The
 [standalone example](examples/color_bars.rs) shows how to render a borrowed
-indexed frame. Input decoding and engine integration are planned.
+indexed frame. [`Frontend`](src/engine.rs) connects the renderer to timed
+input and the engine interface.
 
 ## C reference
 
@@ -69,6 +70,19 @@ The queue holds 64 transitions. Every new press reserves room for its future
 release. If two slots are unavailable the queue ignores the incoming press.
 Repeats of held keys still refresh their timers. The consumer removes events
 in arrival order.
+
+## Engine interface
+
+[`Engine::tick`](src/engine.rs) receives elapsed time since startup and a
+borrowed slice of pending key events. The frontend polls input between frames
+and expires old presses before each tick. Events are consumed once, even on
+failure. The engine owns its indices and 256-entry RGB palette. It lends an
+`IndexedFrame` until rendering finishes, so a palette-only change is enough
+to update the display. The renderer owns the returned terminal bytes.
+
+An engine returns `Ok(None)` to quit. Input, output and engine errors return
+to the session owner for cleanup. Tests drive this interface with explicit
+elapsed times and synthetic pixels, without sleeping.
 
 ## Compatibility decisions
 

@@ -3,6 +3,7 @@
 pub mod cli;
 mod color;
 pub mod demo;
+pub mod engine;
 pub mod frame;
 pub mod input;
 pub mod layout;
