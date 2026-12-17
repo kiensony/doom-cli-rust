@@ -98,6 +98,11 @@ Decoded glyphs and colors matched the baseline across 18 valid mode pairs,
 four widths, two noise settings and four timestamps each. Repeated colors
 give the clearest savings. Timings are observations from one run.
 
+The live session also remembers the last displayed frame. With the 80-column
+half-block chart held still for 300 ms on a local pseudoterminal, skipping
+identical frames reduced terminal traffic after the first frame from 144,640
+bytes to zero. The standalone engine still exchanges data over local pipes.
+
 ### Filter and noise tradeoffs
 
 On a 4 × 4 black-and-white checkerboard reduced to 2 × 2, nearest sampling

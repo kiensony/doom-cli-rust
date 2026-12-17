@@ -42,6 +42,9 @@ indices stay the same.
 4. Encode UTF-8 and ANSI bytes in a reusable buffer, emitting only color
    changes within each row. Reset attributes at the end of colored rows.
    Monochrome frames contain only glyphs and line endings.
+5. In live mode compare the bytes with the last successful write. Skip a
+   duplicate and redraw after a change or screen clear. Input and engine
+   ticks continue. Finite output with `--frames` includes repeated frames.
 
 | `-charset` | Samples per cell | Sample grid at 80 columns | Image cells |
 | --- | --- | --- | --- |

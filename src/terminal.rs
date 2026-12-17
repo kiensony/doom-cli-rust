@@ -61,6 +61,7 @@ impl Drop for InputMode<'_> {
 pub struct Session<'a, W: io::Write> {
     input: InputMode<'a>,
     output: W,
+    last_frame: Vec<u8>,
     active: bool,
 }
 
@@ -70,6 +71,7 @@ impl<'a, W: io::Write> Session<'a, W> {
         let mut session = Self {
             input: InputMode::enter(input)?,
             output,
+            last_frame: Vec::new(),
             active: true,
         };
         session.output.write_all(b"\x1b[?1049h\x1b[?25l\x1b[2J")?;
@@ -86,15 +88,23 @@ impl<'a, W: io::Write> Session<'a, W> {
 
     /// Remove stale rows when the next frame changes dimensions.
     pub fn clear(&mut self) -> io::Result<()> {
+        self.last_frame.clear();
         self.output.write_all(b"\x1b[2J")
     }
 
-    /// Bracket a frame with synchronized updates and return to the origin.
+    /// Bracket each changed frame with synchronized updates at the origin.
+    /// Clearing the screen forces the next frame to be written in full.
     pub fn present(&mut self, bytes: &[u8]) -> io::Result<()> {
+        if !self.last_frame.is_empty() && self.last_frame == bytes {
+            return Ok(());
+        }
+        self.last_frame.clear();
         self.output.write_all(b"\x1b[?2026h\x1b[H")?;
         self.output.write_all(bytes)?;
         self.output.write_all(b"\x1b[?2026l")?;
-        self.output.flush()
+        self.output.flush()?;
+        self.last_frame.extend_from_slice(bytes);
+        Ok(())
     }
 
     /// Restore both input and display even if one of the two operations fails.
@@ -254,5 +264,22 @@ mod tests {
         let result = write_frame(&mut writer, bytes);
         assert_eq!(writer.0, bytes);
         assert_eq!(result.unwrap_err().kind(), io::ErrorKind::BrokenPipe);
+    }
+
+    #[test]
+    fn session_skips_identical_frames_until_a_change_or_clear() {
+        let pair = openpty(None, None).unwrap();
+        let mut screen = Vec::new();
+        let mut session = Session::start(&pair.user, &mut screen).unwrap();
+        for frame in [b"first", b"first", b"other", b"other"] {
+            session.present(frame).unwrap();
+        }
+        session.clear().unwrap();
+        session.present(b"other").unwrap();
+        session.finish().unwrap();
+        let text = std::str::from_utf8(&screen).unwrap();
+        assert_eq!(text.matches("\x1b[Hfirst").count(), 1);
+        assert_eq!(text.matches("\x1b[Hother").count(), 2);
+        assert!(text.contains("\x1b[2J\x1b[?2026h\x1b[Hother"));
     }
 }

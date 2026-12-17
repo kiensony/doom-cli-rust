@@ -10,6 +10,7 @@ struct Live {
     pair: Pty,
     before: Termios,
     process: Child,
+    pending: Vec<u8>,
 }
 
 impl Live {
@@ -28,13 +29,20 @@ impl Live {
             pair,
             before,
             process,
+            pending: Vec::new(),
         }
     }
 
     fn wait_for(&mut self, needle: &[u8]) {
         let deadline = Instant::now() + Duration::from_secs(5);
-        let mut bytes = Vec::new();
-        while !bytes.windows(needle.len()).any(|w| w == needle) {
+        loop {
+            if let Some(pos) = self.pending.windows(needle.len()).position(|w| w == needle) {
+                self.pending.drain(..pos + needle.len());
+                return;
+            }
+            // Keep a possible partial match and any bytes following a match.
+            let discard = self.pending.len().saturating_sub(needle.len() - 1);
+            self.pending.drain(..discard);
             let wait = deadline
                 .saturating_duration_since(Instant::now())
                 .min(Duration::from_millis(100));
@@ -56,7 +64,7 @@ impl Live {
             let mut chunk = [0; 4096];
             let n = rustix::io::read(&self.pair.controller, &mut chunk[..]).unwrap();
             assert!(n > 0);
-            bytes.extend_from_slice(&chunk[..n]);
+            self.pending.extend_from_slice(&chunk[..n]);
         }
     }
 
