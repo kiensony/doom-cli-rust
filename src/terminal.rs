@@ -62,6 +62,7 @@ pub struct Session<'a, W: io::Write> {
     input: InputMode<'a>,
     output: W,
     last_frame: Vec<u8>,
+    key_reports: bool,
     active: bool,
 }
 
@@ -72,11 +73,24 @@ impl<'a, W: io::Write> Session<'a, W> {
             input: InputMode::enter(input)?,
             output,
             last_frame: Vec::new(),
+            key_reports: false,
             active: true,
         };
         session.output.write_all(b"\x1b[?1049h\x1b[?25l\x1b[2J")?;
         session.output.flush()?;
         Ok(session)
+    }
+
+    /// Request the Kitty keyboard protocol on the alternate screen. Push
+    /// disambiguation, event types and all keys, then query the active flags.
+    /// The game decoder estimates releases until it sees confirmation.
+    pub fn request_key_reports(&mut self) -> io::Result<()> {
+        if !self.key_reports {
+            self.key_reports = true;
+            self.output.write_all(b"\x1b[>11u\x1b[?u")?;
+            self.output.flush()?;
+        }
+        Ok(())
     }
 
     /// Read without blocking. In raw mode Ctrl+C arrives as a byte, so
@@ -115,13 +129,20 @@ impl<'a, W: io::Write> Session<'a, W> {
 
     fn reset(&mut self) -> io::Result<()> {
         let input_result = self.input.reset();
+        // Pop at most once while still on the alternate screen. A failed
+        // pop must not prevent the cursor and screen restoration below.
+        let keyboard_result = if std::mem::take(&mut self.key_reports) {
+            self.output.write_all(b"\x1b[<u")
+        } else {
+            Ok(())
+        };
         if self.active {
             self.output
                 .write_all(b"\x1b[?2026l\x1b[0m\x1b[?25h\x1b[?1049l")?;
             self.output.flush()?;
             self.active = false;
         }
-        input_result
+        input_result.and(keyboard_result)
     }
 }
 
@@ -282,5 +303,38 @@ mod tests {
         assert_eq!(text.matches("\x1b[Hfirst").count(), 1);
         assert_eq!(text.matches("\x1b[Hother").count(), 2);
         assert!(text.contains("\x1b[2J\x1b[?2026h\x1b[Hother"));
+    }
+
+    #[test]
+    fn session_closes_screen_even_when_popping_keyboard_flags_fails() {
+        #[derive(Default)]
+        struct FailsOnPop(Vec<u8>);
+        impl io::Write for FailsOnPop {
+            fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+                if buf == b"\x1b[<u" {
+                    return Err(io::ErrorKind::BrokenPipe.into());
+                }
+                self.0.write(buf)
+            }
+
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+
+        let pair = openpty(None, None).unwrap();
+        let before = termios::tcgetattr(&pair.user).unwrap();
+        let mut screen = FailsOnPop::default();
+        let mut session = Session::start(&pair.user, &mut screen).unwrap();
+        session.request_key_reports().unwrap();
+        session.request_key_reports().unwrap();
+        assert_eq!(
+            session.finish().unwrap_err().kind(),
+            io::ErrorKind::BrokenPipe
+        );
+        assert_restored(&pair.user, &before);
+        let text = std::str::from_utf8(&screen.0).unwrap();
+        assert_eq!(text.matches("\x1b[>11u").count(), 1);
+        assert!(text.ends_with("\x1b[?25h\x1b[?1049l"));
     }
 }
