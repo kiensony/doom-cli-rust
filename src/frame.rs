@@ -85,19 +85,14 @@ impl<'a> IndexedFrame<'a> {
     pub fn palette(&self) -> &Palette {
         self.palette
     }
+
     /// Iterate the target grid in row-major order, rounding source coordinates
     /// down. Reject an empty grid or one whose sample count exceeds usize.
     pub fn nearest_indices(
         &self,
         target: FrameSize,
     ) -> Result<impl Iterator<Item = u8> + '_, FrameError> {
-        if target.width == 0 || target.height == 0 {
-            return Err(FrameError::Empty);
-        }
-        target
-            .width
-            .checked_mul(target.height)
-            .ok_or(FrameError::Overflow)?;
+        validate_grid(target)?;
 
         // The product may exceed usize even when both grids fit.
         let scale = |pos: usize, src: usize, dst: usize| {
@@ -109,8 +104,7 @@ impl<'a> IndexedFrame<'a> {
             (0..target.width).map(move |x| row[scale(x, self.size.width, target.width)])
         }))
     }
-}
-impl IndexedFrame<'_> {
+
     /// Resolve each scaled index through this frame's palette. Invalid target
     /// dimensions produce the same errors as [Self::nearest_indices].
     pub fn samples(&self, target: FrameSize) -> Result<impl Iterator<Item = Rgb> + '_, FrameError> {
@@ -118,7 +112,65 @@ impl IndexedFrame<'_> {
             .nearest_indices(target)?
             .map(|index| self.palette[usize::from(index)]))
     }
+
+    /// Average the RGB colors covered by each target pixel, weighted by
+    /// overlap area. Reject an empty grid or a sample count that overflows.
+    pub fn box_samples(
+        &self,
+        target: FrameSize,
+    ) -> Result<impl Iterator<Item = Rgb> + '_, FrameError> {
+        validate_grid(target)?;
+        let area = self.size.width as u128 * self.size.height as u128;
+        Ok((0..target.height).flat_map(move |y| {
+            let vertical = overlap(y, self.size.height, target.height);
+            (0..target.width).map(move |x| {
+                let horizontal = overlap(x, self.size.width, target.width);
+                let mut sum = [0u128; 3];
+                for (sy, dy) in vertical.clone() {
+                    let start = sy * self.stride;
+                    for (sx, dx) in horizontal.clone() {
+                        let Rgb(r, g, b) = self.palette[usize::from(self.indices[start + sx])];
+                        let weight = dx * dy;
+                        sum[0] += u128::from(r) * weight;
+                        sum[1] += u128::from(g) * weight;
+                        sum[2] += u128::from(b) * weight;
+                    }
+                }
+                let [r, g, b] = sum.map(|channel| ((channel + area / 2) / area) as u8);
+                Rgb(r, g, b)
+            })
+        }))
+    }
 }
+
+fn validate_grid(target: FrameSize) -> Result<(), FrameError> {
+    if target.width == 0 || target.height == 0 {
+        return Err(FrameError::Empty);
+    }
+    target
+        .width
+        .checked_mul(target.height)
+        .ok_or(FrameError::Overflow)?;
+    Ok(())
+}
+
+// Work in units of 1/target of a source pixel. Each output interval is then
+// exactly source units long, including at fractional scaling ratios.
+fn overlap(
+    pos: usize,
+    source: usize,
+    target: usize,
+) -> impl Iterator<Item = (usize, u128)> + Clone {
+    let step = target as u128;
+    let start = pos as u128 * source as u128;
+    let end = start + source as u128;
+    (start / step..end.div_ceil(step)).map(move |pixel| {
+        let left = start.max(pixel * step);
+        let right = end.min((pixel + 1) * step);
+        (pixel as usize, right - left)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -234,5 +286,98 @@ mod tests {
         assert_eq!(render(&palette), [red, green, green, Rgb(0, 0, 0)]);
         palette[1] = blue;
         assert_eq!(render(&palette), [red, blue, blue, Rgb(0, 0, 0)]);
+    }
+
+    #[test]
+    fn box_filter_preserves_checkerboard_energy_instead_of_picking_one_color() {
+        let indices = [
+            0, 200, 0, 200, 200, 0, 200, 0, 0, 200, 0, 200, 200, 0, 200, 0,
+        ];
+        let mut palette = PALETTE;
+        palette[200] = Rgb(255, 255, 255);
+        palette[100] = Rgb(255, 0, 0);
+        let frame = IndexedFrame::new(
+            FrameSize {
+                width: 4,
+                height: 4,
+            },
+            4,
+            &indices,
+            &palette,
+        )
+        .unwrap();
+        assert_eq!(
+            frame.samples(SMALL).unwrap().collect::<Vec<_>>(),
+            [Rgb(0, 0, 0); 4]
+        );
+        assert_eq!(
+            frame.box_samples(SMALL).unwrap().collect::<Vec<_>>(),
+            [Rgb(128, 128, 128); 4]
+        );
+    }
+
+    #[test]
+    fn box_filter_weights_fractional_pixels_and_ignores_stride_padding() {
+        let mut palette = PALETTE;
+        palette[1] = Rgb(255, 0, 0);
+        palette[2] = Rgb(0, 0, 255);
+        palette[3] = Rgb(0, 255, 0);
+        let indices = [1, 2, 3, 99, 1, 2, 3];
+        let frame = IndexedFrame::new(
+            FrameSize {
+                width: 3,
+                height: 2,
+            },
+            4,
+            &indices,
+            &palette,
+        )
+        .unwrap();
+        let rgb = frame
+            .box_samples(FrameSize {
+                width: 2,
+                height: 1,
+            })
+            .unwrap()
+            .collect::<Vec<_>>();
+        assert_eq!(rgb, [Rgb(170, 0, 85), Rgb(0, 170, 85)]);
+    }
+
+    #[test]
+    fn box_filter_handles_enlargement_and_rejects_invalid_grids() {
+        let mut palette = PALETTE;
+        palette[1] = Rgb(255, 255, 255);
+        let frame = IndexedFrame::new(
+            FrameSize {
+                width: 1,
+                height: 2,
+            },
+            1,
+            &[0, 1],
+            &palette,
+        )
+        .unwrap();
+        let rgb = frame
+            .box_samples(FrameSize {
+                width: 1,
+                height: 3,
+            })
+            .unwrap()
+            .collect::<Vec<_>>();
+        assert_eq!(rgb, [Rgb(0, 0, 0), Rgb(128, 128, 128), Rgb(255, 255, 255)]);
+        assert!(matches!(
+            frame.box_samples(FrameSize {
+                width: 1,
+                height: 0
+            }),
+            Err(FrameError::Empty)
+        ));
+        assert!(matches!(
+            frame.box_samples(FrameSize {
+                width: usize::MAX,
+                height: 2
+            }),
+            Err(FrameError::Overflow)
+        ));
     }
 }
