@@ -1,6 +1,6 @@
 # Rust port checklist
 
-**Next task** — Drive the frontend with a synthetic engine and timed input.
+**Next task** — Connect the standalone synthetic test engine to the terminal frontend.
 The first visible milestone is a synthetic color pattern rendered in a terminal.
 It needs no engine or game data.
 
@@ -59,8 +59,8 @@ and review the diff. Check the box with the change and make
 ## 6. Connect and verify the frontend
 
 - [x] Decide how the engine supplies frames, palette updates and timing, and how it receives key events. Record ownership and error handling in [CODEBASE.md](CODEBASE.md).
-- [ ] Exercise the interface with a fake engine that changes palettes, receives input and exits cleanly.
-- [ ] Connect a separately supplied engine. Verify startup, frame updates, input and shutdown with local data kept outside Git.
+- [x] Exercise the interface with a fake engine that changes palettes, receives input and exits cleanly.
+- [ ] Connect a standalone test engine with synthetic data. Verify startup, frame updates, input and shutdown without game files.
 - [ ] Test a local terminal and an SSH session. Record supported modes, font requirements and known limitations in [README.md](README.md).
 - [ ] Publish the verified build, run and troubleshooting commands in the README and refresh [HANDOFF.md](HANDOFF.md).
 
