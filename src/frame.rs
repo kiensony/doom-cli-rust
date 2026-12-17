@@ -80,8 +80,31 @@ impl<'a> IndexedFrame<'a> {
     pub fn palette(&self) -> &Palette {
         self.palette
     }
-}
+    /// Iterate the target grid in row-major order, rounding source coordinates
+    /// down. Reject an empty grid or one whose sample count exceeds usize.
+    pub fn nearest_indices(
+        &self,
+        target: FrameSize,
+    ) -> Result<impl Iterator<Item = u8> + '_, FrameError> {
+        if target.width == 0 || target.height == 0 {
+            return Err(FrameError::Empty);
+        }
+        target
+            .width
+            .checked_mul(target.height)
+            .ok_or(FrameError::Overflow)?;
 
+        // The product may exceed usize even when both grids fit.
+        let scale = |pos: usize, src: usize, dst: usize| {
+            ((pos as u128 * src as u128) / dst as u128) as usize
+        };
+        Ok((0..target.height).flat_map(move |y| {
+            let offset = scale(y, self.size.height, target.height) * self.stride;
+            let row = &self.indices[offset..offset + self.size.width];
+            (0..target.width).map(move |x| row[scale(x, self.size.width, target.width)])
+        }))
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -127,5 +150,54 @@ mod tests {
                 error
             );
         }
+    }
+
+    #[test]
+    fn nearest_downsampling_selects_top_left_source_pixels() {
+        let grid = std::array::from_fn::<_, 16, _>(|n| n as u8);
+        let frame = IndexedFrame::new(
+            FrameSize {
+                width: 4,
+                height: 4,
+            },
+            4,
+            &grid,
+            &PALETTE,
+        )
+        .unwrap();
+        let sampled: Vec<_> = frame.nearest_indices(SMALL).unwrap().collect();
+        assert_eq!(sampled, [0, 2, 8, 10]);
+    }
+
+    #[test]
+    fn nearest_upscaling_rounds_down_and_skips_row_padding() {
+        let frame = IndexedFrame::new(SMALL, 3, &[0, 1, 99, 2, 3], &PALETTE).unwrap();
+        let sampled: Vec<_> = frame
+            .nearest_indices(FrameSize {
+                width: 3,
+                height: 3,
+            })
+            .unwrap()
+            .collect();
+        assert_eq!(sampled, [0, 0, 1, 0, 0, 1, 2, 2, 3]);
+    }
+
+    #[test]
+    fn nearest_rejects_empty_and_overflowing_grids() {
+        let frame = IndexedFrame::new(SMALL, 2, &[1; 4], &PALETTE).unwrap();
+        assert!(matches!(
+            frame.nearest_indices(FrameSize {
+                width: 0,
+                height: 3
+            }),
+            Err(FrameError::Empty)
+        ));
+        assert!(matches!(
+            frame.nearest_indices(FrameSize {
+                width: usize::MAX,
+                height: 2
+            }),
+            Err(FrameError::Overflow)
+        ));
     }
 }
