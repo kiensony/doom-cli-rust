@@ -77,7 +77,6 @@ pub enum RenderError {
     Layout(LayoutError),
     Frame(FrameError),
     TooWide,
-    UnsupportedCharset,
     MonochromeNeedsSextant,
 }
 
@@ -87,7 +86,6 @@ impl std::fmt::Display for RenderError {
             Self::Layout(e) => e.fmt(f),
             Self::Frame(e) => e.fmt(f),
             Self::TooWide => write!(f, "maximum frame width is {MAX_COLUMNS} columns"),
-            Self::UnsupportedCharset => f.write_str("sextant rendering is unavailable"),
             Self::MonochromeNeedsSextant => {
                 f.write_str("light and dark colors require -charset sextant")
             }
@@ -132,7 +130,17 @@ impl Renderer {
                         ],
                         quadrant_glyph,
                     ),
-                    _ => return Err(RenderError::UnsupportedCharset),
+                    Charset::Sextant => Cell::grouped(
+                        [
+                            rows[x],
+                            rows[x + 1],
+                            rows[x + grid.width],
+                            rows[x + grid.width + 1],
+                            rows[x + 2 * grid.width],
+                            rows[x + 2 * grid.width + 1],
+                        ],
+                        sextant_glyph,
+                    ),
                 };
                 cell.encode(&mut self.bytes);
             }
@@ -198,6 +206,20 @@ fn quadrant_glyph(mask: usize) -> char {
         ' ', '▘', '▝', '▀', '▖', '▌', '▞', '▛', '▗', '▚', '▐', '▜', '▄', '▙', '▟', '█',
     ];
     GLYPHS[mask]
+}
+
+fn sextant_glyph(mask: usize) -> char {
+    // The sextant range skips four masks already available as block elements.
+    let index = match mask {
+        0 => return ' ',
+        21 => return '▌',
+        42 => return '▐',
+        63 => return '█',
+        1..=20 => mask - 1,
+        22..=41 => mask - 2,
+        _ => mask - 3,
+    };
+    char::from_u32(0x1fb00 + index as u32).expect("six-bit sextant mask")
 }
 
 #[cfg(test)]
@@ -351,5 +373,56 @@ mod tests {
             std::str::from_utf8(row).unwrap(),
             "\x1b[38;2;230;230;230m\x1b[48;2;5;10;15m▚\x1b[48;2;255;255;255m \x1b[48;2;0;0;0m \x1b[0m\n"
         );
+    }
+
+    #[test]
+    fn sextant_masks_match_unicode_block_names() {
+        // Ordered by the sextant digits in the Unicode character names.
+        let expected = " 🬀🬁🬂🬃🬄🬅🬆🬇🬈🬉🬊🬋🬌🬍🬎🬏🬐🬑🬒🬓▌🬔🬕🬖🬗🬘🬙🬚🬛🬜🬝🬞🬟🬠🬡🬢🬣🬤🬥🬦🬧▐🬨🬩🬪🬫🬬🬭🬮🬯🬰🬱🬲🬳🬴🬵🬶🬷🬸🬹🬺🬻█";
+        assert_eq!(expected.chars().count(), 64);
+        let on = Rgb(255, 255, 0);
+        let off = Rgb(0, 0, 200);
+        for (mask, want) in expected.chars().enumerate() {
+            assert_eq!(sextant_glyph(mask), want, "mask {mask:06b}");
+            let pixels =
+                std::array::from_fn::<_, 6, _>(|i| if mask & (1 << i) != 0 { on } else { off });
+            let cell = Cell::grouped(pixels, sextant_glyph);
+            if mask == 0 || mask == 63 {
+                assert_eq!(cell.glyph, ' ');
+                assert_eq!(cell.background, pixels[0]);
+            } else {
+                assert_eq!(cell.glyph, want);
+                assert_eq!((cell.foreground, cell.background), (Some(on), off));
+            }
+        }
+    }
+
+    #[test]
+    fn sextant_render_preserves_the_three_sample_rows() {
+        let mut palette = [Rgb::default(); 256];
+        palette[1] = Rgb(255, 255, 255);
+        let pixels = [1, 0, 0, 1, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 1];
+        let frame = IndexedFrame::new(
+            FrameSize {
+                width: 6,
+                height: 3,
+            },
+            6,
+            &pixels,
+            &palette,
+        )
+        .unwrap();
+        let mut renderer = Renderer::default();
+        let options = DisplayOptions {
+            columns: 3,
+            ..Default::default()
+        };
+        let row = renderer.render(&frame, &options).unwrap();
+        let glyphs: String = std::str::from_utf8(row)
+            .unwrap()
+            .chars()
+            .filter(|c| !c.is_ascii())
+            .collect();
+        assert_eq!(glyphs, "▌▐🬟");
     }
 }
