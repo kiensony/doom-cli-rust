@@ -101,6 +101,9 @@ request per tick and waits for exactly one response.
 Flush each response. EOF between requests ends the session. A truncated
 message, invalid event or incompatible version is an error. This interface
 is specific to the Rust frontend. A stock C executable would need an adapter.
+The client starts a trusted executable directly and exchanges messages over
+private pipes. It allows two seconds for the entire tick. On shutdown it
+closes the pipes and gives the child 250 ms to exit before terminating it.
 
 ## Compatibility decisions
 

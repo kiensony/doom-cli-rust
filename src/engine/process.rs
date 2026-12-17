@@ -1,10 +1,14 @@
 //! Versioned request/response transport for a separately launched frame source.
 
+use rustix::event::{PollFd, PollFlags, Timespec, poll};
+use std::ffi::{OsStr, OsString};
 use std::io::{self, BufRead, BufReader, BufWriter, Read, Write};
-use std::time::Duration;
+use std::os::fd::AsFd;
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
 
 use super::Engine;
-use crate::frame::{Rgb, SOURCE_SIZE};
+use crate::frame::{IndexedFrame, Palette, Rgb, SOURCE_SIZE};
 use crate::input::{Input, Key, KeyEvent};
 
 const MAGIC: &[u8; 4] = b"DCR1";
@@ -74,6 +78,163 @@ pub fn serve(engine: &mut impl Engine, input: impl Read, output: impl Write) -> 
         output.flush()?;
     }
     Ok(())
+}
+
+/// One child and its most recent complete indexed frame.
+pub struct ProcessEngine {
+    child: Child,
+    pixels: Vec<u8>,
+    palette: Palette,
+    finished: bool,
+}
+
+impl ProcessEngine {
+    /// Launch a trusted DCR1 engine directly, without shell interpretation.
+    /// Use pipes for requests and frames and inherit stderr.
+    pub fn spawn(program: &OsStr, args: &[OsString]) -> io::Result<Self> {
+        let child = Command::new(program)
+            .args(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()?;
+        Ok(Self {
+            child,
+            pixels: vec![0; PIXELS],
+            palette: [Rgb::default(); 256],
+            finished: false,
+        })
+    }
+
+    fn close(&mut self) -> io::Result<()> {
+        if self.finished {
+            return Ok(());
+        }
+        // Let a cooperative engine see EOF and release its resources. Bound
+        // shutdown even when it ignores EOF or dies while drawing a frame.
+        self.child.stdin.take();
+        self.child.stdout.take();
+        let started = Instant::now();
+        loop {
+            if let Some(status) = self.child.try_wait()? {
+                self.finished = true;
+                return if status.success() {
+                    Ok(())
+                } else {
+                    Err(io::Error::other(format!("engine exited with {status}")))
+                };
+            }
+            if started.elapsed() >= Duration::from_millis(250) {
+                self.child.kill()?;
+                self.child.wait()?;
+                self.finished = true;
+                return Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    "engine did not exit",
+                ));
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+}
+
+fn wait_for(pipe: &impl AsFd, flags: PollFlags, deadline: Instant) -> io::Result<()> {
+    let remaining = deadline.saturating_duration_since(Instant::now());
+    let timeout = Timespec::try_from(remaining).map_err(io::Error::other)?;
+    if remaining.is_zero() || poll(&mut [PollFd::new(pipe, flags)], Some(&timeout))? == 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::TimedOut,
+            "engine tick exceeded two seconds",
+        ));
+    }
+    Ok(())
+}
+
+fn read_response(
+    pipe: &mut (impl Read + AsFd),
+    mut buf: &mut [u8],
+    deadline: Instant,
+) -> io::Result<()> {
+    while !buf.is_empty() {
+        wait_for(pipe, PollFlags::IN, deadline)?;
+        let n = pipe.read(buf)?;
+        if n == 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                "engine stopped before completing its response",
+            ));
+        }
+        buf = &mut buf[n..];
+    }
+    Ok(())
+}
+
+impl Engine for ProcessEngine {
+    fn tick(
+        &mut self,
+        elapsed: Duration,
+        events: &[KeyEvent],
+    ) -> io::Result<Option<IndexedFrame<'_>>> {
+        if self.finished {
+            return Ok(None);
+        }
+        if events.len() > Input::CAPACITY {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "too many key events",
+            ));
+        }
+        let ms = u64::try_from(elapsed.as_millis()).map_err(|_| io::ErrorKind::InvalidInput)?;
+        let mut request = [0; 13 + 2 * Input::CAPACITY];
+        request[..4].copy_from_slice(MAGIC);
+        request[4..12].copy_from_slice(&ms.to_le_bytes());
+        request[12] = events.len() as u8;
+        for (pair, event) in request[13..].chunks_exact_mut(2).zip(events) {
+            let bytes = match *event {
+                KeyEvent::Press(Key(code)) => [code, 1],
+                KeyEvent::Release(Key(code)) => [code, 0],
+            };
+            pair.copy_from_slice(&bytes);
+        }
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let input = self.child.stdin.as_mut().ok_or(io::ErrorKind::BrokenPipe)?;
+        let output = self
+            .child
+            .stdout
+            .as_mut()
+            .ok_or(io::ErrorKind::BrokenPipe)?;
+        wait_for(input, PollFlags::OUT, deadline)?;
+        input.write_all(&request[..13 + events.len() * 2])?;
+        let mut tag = [0];
+        read_response(output, &mut tag, deadline)?;
+        match tag[0] {
+            b'Q' => {
+                self.close()?;
+                return Ok(None);
+            }
+            b'F' => {}
+            _ => {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "expected a DCR1 frame or quit response",
+                ));
+            }
+        }
+        let mut colors = [0; PALETTE_BYTES];
+        read_response(output, &mut colors, deadline)?;
+        read_response(output, &mut self.pixels, deadline)?;
+        for (entry, rgb) in self.palette.iter_mut().zip(colors.chunks_exact(3)) {
+            *entry = Rgb(rgb[0], rgb[1], rgb[2]);
+        }
+        IndexedFrame::new(SOURCE_SIZE, SOURCE_SIZE.width, &self.pixels, &self.palette)
+            .map(Some)
+            .map_err(io::Error::other)
+    }
+}
+
+impl Drop for ProcessEngine {
+    fn drop(&mut self) {
+        let _ = self.close();
+    }
 }
 
 #[cfg(test)]
