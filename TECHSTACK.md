@@ -1,6 +1,6 @@
 # Rust toolchain and setup
 
-## Starting choices
+## Toolchain and design
 
 | Area | Choice | Reason |
 | --- | --- | --- |
@@ -12,8 +12,9 @@
 | Time and input | `Instant`, `Duration` and `VecDeque` | Separate elapsed time and event ordering from system calls |
 | Quality checks | Cargo tests, rustfmt and Clippy | Run the same checks for every function |
 
-These are proposed choices. No dependencies have been added. Keep the initial
-library independent of terminal hardware, a C toolchain and game data.
+The Cargo library uses Rust 2024 and has no dependencies. The rendering,
+input and terminal choices are planned. Keep the core independent of terminal
+hardware, a C toolchain and game data.
 
 ## Check your workstation
 
@@ -33,9 +34,9 @@ rustup-managed toolchain, install missing components with
 
 ## Initialize the package once
 
-First save the guides using the [initial local commit](HOW_TO_IMPLEMENT_FUNCTION.md#save-the-guides-once).
-Skip initialization if a manifest already exists. For a fresh checkout with
-no `Cargo.toml` or `src/`, run the following.
+This repository is already initialized. Use the [build commands](README.md#build-and-check)
+for an existing checkout. The steps below document how to reproduce the
+scaffold in an empty directory without `Cargo.toml` or `src/`.
 
 ```sh
 cargo init --lib --name doom-cli-rust --edition 2024 --vcs none .

@@ -9,11 +9,28 @@ The goal is to display indexed frames in a text terminal using ANSI colors and
 Unicode blocks, and turn terminal input into key presses and releases. The first
 milestone is a testable renderer that works with synthetic frames.
 
-**Status** — Planning and development guides only. There is no Cargo package,
-runnable binary, engine or game data here yet. For the working C version, see
-the [original build and run instructions](https://github.com/ludocode/doom-cli#quick-start).
+**Status** — The Rust 2024 library builds with Cargo. There is no runnable
+binary, engine or game data here yet. For the working C version, see the
+[original build and run instructions](https://github.com/ludocode/doom-cli#quick-start).
+
+## Build and check
+
+From the repository root, use stable Rust with rustfmt and Clippy.
+
+```sh
+cargo build --locked
+cargo fmt --all -- --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+```
+
+The initial library has no dependencies or tests. The first tests will cover
+[sample dimensions](CODEBASE.md#frame-path).
 
 ## Start here
+
+See the [project checklist](TODO.md) for completed work, the next function
+and milestones through terminal and engine integration.
 
 1. Read the [handoff](HANDOFF.md) for the next task and its acceptance criteria.
 2. Check the [toolchain and setup](TECHSTACK.md).

@@ -1,7 +1,7 @@
 # Codebase and porting map
 
-The local repository currently contains guides and development skills. All
-`src/` paths below are proposed. Add each module with its first tested behavior.
+The Cargo library starts in [`src/lib.rs`](src/lib.rs). All modules in the table
+below are proposed. Add each module with its first tested behavior.
 
 ## C reference
 

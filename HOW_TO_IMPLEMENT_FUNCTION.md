@@ -34,12 +34,16 @@ git show --stat --oneline HEAD
 
 ## Save the Cargo scaffold once
 
-Follow [Initialize the package once](TECHSTACK.md#initialize-the-package-once)
-first. After its checks pass and you update the two status documents, review
-the scaffold separately from the first function.
+The [package setup](TECHSTACK.md#initialize-the-package-once) is complete.
+Check the [build commands](README.md#build-and-check) and review the changes
+before saving the scaffold. Include the project checklist with the guides that
+link to it. Leave local skills outside the commit.
 
 ```sh
-git add -- Cargo.toml Cargo.lock .gitignore src/lib.rs README.md HANDOFF.md
+git status --short
+git diff --cached --name-only
+git add -- Cargo.toml Cargo.lock .gitignore src/lib.rs
+git add -- README.md CODEBASE.md TECHSTACK.md HOW_TO_IMPLEMENT_FUNCTION.md HANDOFF.md TODO.md
 git diff --cached --check
 git diff --cached
 ```
