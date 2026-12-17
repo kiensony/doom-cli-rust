@@ -57,6 +57,24 @@ impl Cell {
         }
     }
 
+    fn sextant(pixels: [Rgb; 6], mode: ColorMode) -> Self {
+        if !mode.monochrome() {
+            return Self::grouped(pixels, sextant_glyph);
+        }
+        let mut mask = 0;
+        for (bit, pixel) in pixels.into_iter().enumerate() {
+            let bright = pixel.luma() >> 8 > 127;
+            if bright != (mode == ColorMode::Light) {
+                mask |= 1 << bit;
+            }
+        }
+        Self {
+            glyph: sextant_glyph(mask),
+            foreground: None,
+            background: Rgb::default(),
+        }
+    }
+
     /// Append ANSI attributes followed by one UTF-8 glyph.
     pub fn encode(self, output: &mut Vec<u8>, mode: ColorMode) {
         for (plane, color) in [(38, self.foreground), (48, Some(self.background))] {
@@ -67,7 +85,8 @@ impl Cell {
                 ColorMode::Ansi8 => write!(output, "\x1b[{}m", rgb.ansi8() + (plane - 38)),
                 ColorMode::Ansi16 => write!(output, "\x1b[{}m", rgb.ansi16() + (plane - 38)),
                 ColorMode::Ansi256 => write!(output, "\x1b[{plane};5;{}m", rgb.ansi256()),
-                _ => write!(output, "\x1b[{plane};2;{r};{g};{b}m"),
+                ColorMode::TrueColor => write!(output, "\x1b[{plane};2;{r};{g};{b}m"),
+                ColorMode::Light | ColorMode::Dark => break,
             }
             .expect("writing to a Vec cannot return an I/O error");
         }
@@ -109,7 +128,7 @@ pub struct Renderer {
 }
 
 impl Renderer {
-    /// Render a complete frame with a reset and newline after each row.
+    /// Render a complete frame, resetting colors at the end of each colored row.
     /// Reject unrenderable sizes before growing the buffers.
     pub fn render(
         &mut self,
@@ -136,7 +155,7 @@ impl Renderer {
                         ],
                         quadrant_glyph,
                     ),
-                    Charset::Sextant => Cell::grouped(
+                    Charset::Sextant => Cell::sextant(
                         [
                             rows[x],
                             rows[x + 1],
@@ -145,12 +164,15 @@ impl Renderer {
                             rows[x + 2 * grid.width],
                             rows[x + 2 * grid.width + 1],
                         ],
-                        sextant_glyph,
+                        options.color,
                     ),
                 };
                 cell.encode(&mut self.bytes, options.color);
             }
-            self.bytes.extend_from_slice(b"\x1b[0m\n");
+            if !options.color.monochrome() {
+                self.bytes.extend_from_slice(b"\x1b[0m");
+            }
+            self.bytes.push(b'\n');
         }
         Ok(&self.bytes)
     }
@@ -164,6 +186,12 @@ pub enum ColorMode {
     Ansi8,
     Light,
     Dark,
+}
+
+impl ColorMode {
+    fn monochrome(self) -> bool {
+        matches!(self, Self::Light | Self::Dark)
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -198,9 +226,7 @@ impl DisplayOptions {
         if self.columns > MAX_COLUMNS {
             return Err(RenderError::TooWide);
         }
-        if matches!(self.color, ColorMode::Light | ColorMode::Dark)
-            && self.charset != Charset::Sextant
-        {
+        if self.color.monochrome() && self.charset != Charset::Sextant {
             return Err(RenderError::MonochromeNeedsSextant);
         }
         frame_size(self.columns, self.charset).map_err(RenderError::Layout)
@@ -470,5 +496,35 @@ mod tests {
         let mut bytes = Vec::new();
         Cell::half(Rgb(255, 0, 0), Rgb(0, 0, 255)).encode(&mut bytes, ColorMode::Ansi8);
         assert_eq!(bytes, "\x1b[31m\x1b[44m▀".as_bytes());
+    }
+
+    #[test]
+    fn monochrome_contrasts_are_complements_and_emit_no_ansi() {
+        let mut palette = [Rgb::default(); 256];
+        palette[1] = Rgb(255, 255, 255);
+        let pixels = [0, 0, 1, 0, 1, 1].repeat(3);
+        let frame = IndexedFrame::new(
+            FrameSize {
+                width: 6,
+                height: 3,
+            },
+            6,
+            &pixels,
+            &palette,
+        )
+        .unwrap();
+        let mut renderer = Renderer::default();
+        for (color, expected) in [(ColorMode::Dark, " ▌█\n"), (ColorMode::Light, "█▐ \n")] {
+            let options = DisplayOptions {
+                columns: 3,
+                color,
+                noise: false,
+                ..Default::default()
+            };
+            assert_eq!(
+                renderer.render(&frame, &options).unwrap(),
+                expected.as_bytes()
+            );
+        }
     }
 }
