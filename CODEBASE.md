@@ -62,6 +62,7 @@ during rendering, since the [CLI hook][hook] also runs between rows.
 | Defaults | 80 columns, sextant, 24-bit color, effective noise off | An empty argument list selects these settings |
 | Argument spelling | Flag names are case-insensitive, mode values are case-sensitive | Accept `-CHARSET half`, reject `-charset HALF` |
 | Colors | `24bit`, `8bit`, `4bit`, `3bit`, `light`, `dark` | Reject `light` and `dark` unless using `sextant` |
+| 8-bit conversion | The C implementation approximates the color cube with equal steps | Compare the xterm cube levels (0, 95, 135, 175, 215, 255) and grayscale ramp (8–238) using the original RGB error weights |
 | Scaling | The [README][readme] describes filters. The [parser][options] rejects explicit `-filter` and the draw loop uses nearest sampling | Test a known source pixel and return a clear unsupported-option error |
 | Noise | `-noise on/off` and `-noise-speed` exist. Default interval is 75 ms. `-noise-strength` is unimplemented | Test fixed timestamps and reject an explicit strength |
 | Invalid input | C uses `atoi` and aborts on some bad options | Validate before touching the terminal. Require 3–1024 columns to bound memory and a positive noise interval in milliseconds |

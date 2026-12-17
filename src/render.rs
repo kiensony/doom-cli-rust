@@ -57,15 +57,19 @@ impl Cell {
         }
     }
 
-    /// Append ANSI true-color attributes followed by one UTF-8 glyph.
-    pub fn encode(self, output: &mut Vec<u8>) {
-        if let Some(Rgb(r, g, b)) = self.foreground {
-            write!(output, "\x1b[38;2;{r};{g};{b}m")
-                .expect("writing to a Vec cannot return an I/O error");
-        }
-        let Rgb(r, g, b) = self.background;
-        write!(output, "\x1b[48;2;{r};{g};{b}m{}", self.glyph)
+    /// Append ANSI attributes followed by one UTF-8 glyph.
+    pub fn encode(self, output: &mut Vec<u8>, mode: ColorMode) {
+        for (plane, color) in [(38, self.foreground), (48, Some(self.background))] {
+            let Some(rgb @ Rgb(r, g, b)) = color else {
+                continue;
+            };
+            match mode {
+                ColorMode::Ansi256 => write!(output, "\x1b[{plane};5;{}m", rgb.ansi256()),
+                _ => write!(output, "\x1b[{plane};2;{r};{g};{b}m"),
+            }
             .expect("writing to a Vec cannot return an I/O error");
+        }
+        output.extend_from_slice(self.glyph.encode_utf8(&mut [0; 4]).as_bytes());
     }
 }
 
@@ -142,7 +146,7 @@ impl Renderer {
                         sextant_glyph,
                     ),
                 };
-                cell.encode(&mut self.bytes);
+                cell.encode(&mut self.bytes, options.color);
             }
             self.bytes.extend_from_slice(b"\x1b[0m\n");
         }
@@ -237,7 +241,7 @@ mod tests {
     #[test]
     fn half_block_sets_upper_foreground_and_lower_background() {
         let mut bytes = Vec::new();
-        Cell::half(Rgb(255, 0, 0), Rgb(0, 0, 255)).encode(&mut bytes);
+        Cell::half(Rgb(255, 0, 0), Rgb(0, 0, 255)).encode(&mut bytes, ColorMode::TrueColor);
         assert_eq!(bytes, "\x1b[38;2;255;0;0m\x1b[48;2;0;0;255m▀".as_bytes());
     }
 
@@ -424,5 +428,31 @@ mod tests {
             .filter(|c| !c.is_ascii())
             .collect();
         assert_eq!(glyphs, "▌▐🬟");
+    }
+
+    #[test]
+    fn ansi256_uses_indexed_attributes() {
+        let mut palette = [Rgb::default(); 256];
+        palette[1] = Rgb(255, 0, 0);
+        palette[2] = Rgb(128, 128, 128);
+        let frame = IndexedFrame::new(
+            FrameSize {
+                width: 1,
+                height: 2,
+            },
+            1,
+            &[1, 2],
+            &palette,
+        )
+        .unwrap();
+        let mut renderer = Renderer::default();
+        let options = DisplayOptions {
+            color: ColorMode::Ansi256,
+            noise: false,
+            ..half(3)
+        };
+        let row = renderer.render(&frame, &options).unwrap();
+        let expected = "\x1b[38;5;196m\x1b[48;5;244m▀".repeat(3) + "\x1b[0m\n";
+        assert_eq!(std::str::from_utf8(row).unwrap(), expected);
     }
 }
