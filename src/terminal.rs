@@ -57,6 +57,64 @@ impl Drop for InputMode<'_> {
     }
 }
 
+/// A live terminal using the alternate screen.
+pub struct Session<'a, W: io::Write> {
+    input: InputMode<'a>,
+    output: W,
+    active: bool,
+}
+
+impl<'a, W: io::Write> Session<'a, W> {
+    /// Enter raw input and hide the cursor. Roll back partial setup on error.
+    pub fn start(input: &'a impl AsFd, output: W) -> io::Result<Self> {
+        let mut session = Self {
+            input: InputMode::enter(input)?,
+            output,
+            active: true,
+        };
+        session.output.write_all(b"\x1b[?1049h\x1b[?25l\x1b[2J")?;
+        session.output.flush()?;
+        Ok(session)
+    }
+
+    /// Read without blocking. In raw mode Ctrl+C arrives as a byte, so
+    /// return None to request a clean exit instead of terminating in a signal.
+    pub fn read(&self, bytes: &mut [u8]) -> io::Result<Option<usize>> {
+        let n = self.input.read(bytes)?;
+        Ok((!bytes[..n].contains(&3)).then_some(n))
+    }
+
+    /// Bracket a frame with synchronized updates and return to the origin.
+    pub fn present(&mut self, bytes: &[u8]) -> io::Result<()> {
+        self.output.write_all(b"\x1b[?2026h\x1b[H")?;
+        self.output.write_all(bytes)?;
+        self.output.write_all(b"\x1b[?2026l")?;
+        self.output.flush()
+    }
+
+    /// Restore both input and display even if one of the two operations fails.
+    pub fn finish(mut self) -> io::Result<()> {
+        self.reset()
+    }
+
+    fn reset(&mut self) -> io::Result<()> {
+        let input_result = self.input.reset();
+        if self.active {
+            self.output
+                .write_all(b"\x1b[?2026l\x1b[0m\x1b[?25h\x1b[?1049l")?;
+            self.output.flush()?;
+            self.active = false;
+        }
+        input_result
+    }
+}
+
+impl<W: io::Write> Drop for Session<'_, W> {
+    fn drop(&mut self) {
+        let _ = self.reset();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -105,5 +163,66 @@ mod tests {
         termios::tcsetattr(&pair.user, OptionalActions::Now, &before).unwrap();
         drop(InputMode::enter(&pair.user).unwrap());
         assert_restored(&pair.user, &before);
+    }
+
+    #[test]
+    fn session_finishes_screen_updates_and_restores_the_shell() {
+        let pair = openpty(None, None).unwrap();
+        let before = termios::tcgetattr(&pair.user).unwrap();
+        let mut screen = Vec::new();
+        let mut session = Session::start(&pair.user, &mut screen).unwrap();
+        session.present(b"frame").unwrap();
+        session.finish().unwrap();
+        assert_restored(&pair.user, &before);
+        let text = std::str::from_utf8(&screen).unwrap();
+        assert!(text.contains("\x1b[?25l"));
+        assert!(text.contains("\x1b[?2026h\x1b[Hframe\x1b[?2026l"));
+        assert!(text.ends_with("\x1b[?2026l\x1b[0m\x1b[?25h\x1b[?1049l"));
+    }
+
+    #[test]
+    fn session_ctrl_c_returns_to_the_caller_for_cleanup() {
+        let pair = openpty(None, None).unwrap();
+        let before = termios::tcgetattr(&pair.user).unwrap();
+        let mut screen = Vec::new();
+        {
+            let session = Session::start(&pair.user, &mut screen).unwrap();
+            let mut bytes = [0; 64];
+            assert_eq!(session.read(&mut bytes).unwrap(), Some(0));
+            rustix::io::write(&pair.controller, b"z\x03").unwrap();
+            assert_eq!(session.read(&mut bytes).unwrap(), None);
+        }
+        assert_restored(&pair.user, &before);
+        assert!(screen.ends_with(b"\x1b[?25h\x1b[?1049l"));
+    }
+
+    #[test]
+    fn session_write_error_still_restores_input_and_screen() {
+        #[derive(Default)]
+        struct FailsOnFrame(Vec<u8>);
+        impl io::Write for FailsOnFrame {
+            fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+                if buf == b"bad" {
+                    return Err(io::ErrorKind::BrokenPipe.into());
+                }
+                self.0.write(buf)
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+
+        let pair = openpty(None, None).unwrap();
+        let before = termios::tcgetattr(&pair.user).unwrap();
+        let mut out = FailsOnFrame::default();
+        {
+            let mut session = Session::start(&pair.user, &mut out).unwrap();
+            assert_eq!(
+                session.present(b"bad").unwrap_err().kind(),
+                io::ErrorKind::BrokenPipe
+            );
+        }
+        assert_restored(&pair.user, &before);
+        assert!(out.0.ends_with(b"\x1b[?2026l\x1b[0m\x1b[?25h\x1b[?1049l"));
     }
 }
