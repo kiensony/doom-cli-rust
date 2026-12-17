@@ -84,6 +84,24 @@ An engine returns `Ok(None)` to quit. Input, output and engine errors return
 to the session owner for cleanup. Tests drive this interface with explicit
 elapsed times and synthetic pixels, without sleeping.
 
+### Standalone engine protocol
+
+The [synthetic engine](src/bin/synthetic-engine.rs) uses
+[`serve`](src/engine/process.rs) to exchange binary messages over standard
+input and output. Reserve stderr for diagnostics. The frontend sends one
+request per tick and waits for exactly one response.
+
+| Message | Bytes in wire order |
+| --- | --- |
+| Request | ASCII `DCR1`, elapsed milliseconds as a little-endian `u64`, then an event count byte from 0 to 64 |
+| Each event | One [key code](src/input.rs) byte followed by 1 for press or 0 for release |
+| Frame response | ASCII `F`, 256 RGB triples, then 64,000 row-major indices for a 320 × 200 frame without padding |
+| Quit response | ASCII `Q`, then exit successfully |
+
+Flush each response. EOF between requests ends the session. A truncated
+message, invalid event or incompatible version is an error. This interface
+is specific to the Rust frontend. A stock C executable would need an adapter.
+
 ## Compatibility decisions
 
 | Area | Observed upstream behavior | Rust target and test |

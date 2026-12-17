@@ -69,6 +69,11 @@ impl<'a> IndexedFrame<'a> {
         })
     }
 
+    /// Source dimensions before sampling, excluding row padding.
+    pub fn size(&self) -> FrameSize {
+        self.size
+    }
+
     /// Visible palette indices per row, excluding any padding.
     pub fn rows(&self) -> impl ExactSizeIterator<Item = &[u8]> {
         self.indices
