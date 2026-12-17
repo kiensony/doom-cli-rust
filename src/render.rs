@@ -3,7 +3,7 @@
 use std::io::Write;
 
 use crate::frame::{FrameError, IndexedFrame, Rgb};
-use crate::layout::{Charset, LayoutError, frame_size};
+use crate::layout::{Charset, FrameSize, LayoutError, frame_size};
 
 /// A glyph with an optional foreground and a solid background.
 #[derive(Debug, Clone, Copy)]
@@ -43,6 +43,7 @@ pub enum RenderError {
     Layout(LayoutError),
     Frame(FrameError),
     TooWide,
+    MonochromeNeedsSextant,
 }
 
 impl std::fmt::Display for RenderError {
@@ -51,6 +52,9 @@ impl std::fmt::Display for RenderError {
             Self::Layout(e) => e.fmt(f),
             Self::Frame(e) => e.fmt(f),
             Self::TooWide => write!(f, "maximum frame width is {MAX_COLUMNS} columns"),
+            Self::MonochromeNeedsSextant => {
+                f.write_str("light and dark colors require -charset sextant")
+            }
         }
     }
 }
@@ -72,10 +76,12 @@ impl Renderer {
         frame: &IndexedFrame<'_>,
         columns: usize,
     ) -> Result<&[u8], RenderError> {
-        if columns > MAX_COLUMNS {
-            return Err(RenderError::TooWide);
+        let grid = DisplayOptions {
+            columns,
+            charset: Charset::Half,
+            ..DisplayOptions::default()
         }
-        let grid = frame_size(columns, Charset::Half).map_err(RenderError::Layout)?;
+        .grid()?;
         self.samples.clear();
         self.samples
             .extend(frame.samples(grid).map_err(RenderError::Frame)?);
@@ -90,6 +96,58 @@ impl Renderer {
         Ok(&self.bytes)
     }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ColorMode {
+    TrueColor,
+    Ansi256,
+    Ansi16,
+    Ansi8,
+    Light,
+    Dark,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct DisplayOptions {
+    pub columns: usize,
+    pub charset: Charset,
+    pub color: ColorMode,
+    pub noise: bool,
+    pub noise_speed: std::time::Duration,
+}
+
+impl Default for DisplayOptions {
+    fn default() -> Self {
+        Self {
+            columns: 80,
+            charset: Charset::Sextant,
+            color: ColorMode::TrueColor,
+            noise: true,
+            noise_speed: std::time::Duration::from_millis(75),
+        }
+    }
+}
+
+impl DisplayOptions {
+    /// True color always uses the original channels without dithering.
+    pub fn noise_enabled(&self) -> bool {
+        self.noise && self.color != ColorMode::TrueColor
+    }
+
+    /// Validate the display configuration before any terminal or allocation work.
+    pub fn grid(&self) -> Result<FrameSize, RenderError> {
+        if self.columns > MAX_COLUMNS {
+            return Err(RenderError::TooWide);
+        }
+        if matches!(self.color, ColorMode::Light | ColorMode::Dark)
+            && self.charset != Charset::Sextant
+        {
+            return Err(RenderError::MonochromeNeedsSextant);
+        }
+        frame_size(self.columns, self.charset).map_err(RenderError::Layout)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -100,8 +158,6 @@ mod tests {
         Cell::half(Rgb(255, 0, 0), Rgb(0, 0, 255)).encode(&mut bytes);
         assert_eq!(bytes, "\x1b[38;2;255;0;0m\x1b[48;2;0;0;255m▀".as_bytes());
     }
-
-    use crate::layout::FrameSize;
 
     #[test]
     fn render_frame_clears_old_bytes_and_terminates_every_row() {

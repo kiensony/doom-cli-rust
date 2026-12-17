@@ -63,7 +63,8 @@ during rendering, since the [CLI hook][hook] also runs between rows.
 | Colors | `24bit`, `8bit`, `4bit`, `3bit`, `light`, `dark` | Reject `light` and `dark` unless using `sextant` |
 | Scaling | The [README][readme] describes filters. The [parser][options] rejects explicit `-filter` and the draw loop uses nearest sampling | Test a known source pixel and return a clear unsupported-option error |
 | Noise | `-noise on/off` and `-noise-speed` exist. Default interval is 75 ms. `-noise-strength` is unimplemented | Test fixed timestamps and reject an explicit strength |
-| Invalid input | C uses `atoi` and aborts on some bad options | Deliberate change — validate dimensions and arguments before changing the terminal, then report errors without aborting |
+| Invalid input | C uses `atoi` and aborts on some bad options | Validate before touching the terminal. Require 3–1024 columns to bound memory and a positive noise interval in milliseconds |
+| Forwarding | C scans a shared argument list | Use the first occurrence of each display flag. Preserve other arguments in order. After `--`, forward even display flags verbatim |
 
 ## Suggested build order
 
