@@ -1,6 +1,6 @@
 # Rust port checklist
 
-**Next task** — Make noise deterministic at fixed times and test bypass settings.
+**Next task** — Decode ordinary terminal keys into ordered input events.
 The first visible milestone is a synthetic color pattern rendered in a terminal.
 It needs no engine or game data.
 
@@ -46,7 +46,7 @@ and review the diff. Check the box with the change and make
 - [x] Add 4-bit color conversion. Exercise VGA colors, dark grays and bright backgrounds.
 - [x] Add 3-bit color conversion. Check the eight base colors and perceptual boundaries.
 - [x] Add light and dark modes for sextants. Verify opposite contrast and absence of ANSI color codes.
-- [ ] Add deterministic noise tests using fixed timestamps. Verify disabling noise and the default 24-bit path leave colors unchanged.
+- [x] Add deterministic noise tests using fixed timestamps. Verify disabling noise and the default 24-bit path leave colors unchanged.
 
 ## 5. Handle input and timing
 

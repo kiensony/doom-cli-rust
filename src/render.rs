@@ -1,6 +1,7 @@
 //! Encode sampled pixels into terminal cells without accessing a terminal.
 
 use std::io::Write;
+use std::time::Duration;
 
 use crate::frame::{FrameError, IndexedFrame, Rgb};
 use crate::layout::{Charset, FrameSize, LayoutError, frame_size};
@@ -135,11 +136,36 @@ impl Renderer {
         frame: &IndexedFrame<'_>,
         options: &DisplayOptions,
     ) -> Result<&[u8], RenderError> {
+        self.render_at(frame, options, Duration::ZERO)
+    }
+
+    /// Render at the given elapsed time. Replaying a timestamp reproduces
+    /// the same dither pattern regardless of the previous frame rate.
+    pub fn render_at(
+        &mut self,
+        frame: &IndexedFrame<'_>,
+        options: &DisplayOptions,
+        elapsed: Duration,
+    ) -> Result<&[u8], RenderError> {
         let grid = options.grid()?;
         let (cell_width, cell_height) = options.charset.samples_per_cell();
         self.samples.clear();
         self.samples
             .extend(frame.samples(grid).map_err(RenderError::Frame)?);
+        if options.noise_enabled() {
+            let phase = elapsed
+                .as_nanos()
+                .checked_div(options.noise_speed.as_nanos())
+                .unwrap_or(0);
+            let strength = match options.color {
+                ColorMode::TrueColor => 0,
+                ColorMode::Ansi256 => 2,
+                ColorMode::Ansi16 => 20,
+                ColorMode::Ansi8 => 30,
+                ColorMode::Light | ColorMode::Dark => 95,
+            };
+            dither(&mut self.samples, phase as u32, strength);
+        }
         self.bytes.clear();
         for rows in self.samples.chunks_exact(grid.width * cell_height) {
             for x in (0..grid.width).step_by(cell_width) {
@@ -200,7 +226,7 @@ pub struct DisplayOptions {
     pub charset: Charset,
     pub color: ColorMode,
     pub noise: bool,
-    pub noise_speed: std::time::Duration,
+    pub noise_speed: Duration,
 }
 
 impl Default for DisplayOptions {
@@ -210,7 +236,7 @@ impl Default for DisplayOptions {
             charset: Charset::Sextant,
             color: ColorMode::TrueColor,
             noise: true,
-            noise_speed: std::time::Duration::from_millis(75),
+            noise_speed: Duration::from_millis(75),
         }
     }
 }
@@ -252,6 +278,20 @@ fn sextant_glyph(mask: usize) -> char {
         _ => mask - 3,
     };
     char::from_u32(0x1fb00 + index as u32).expect("six-bit sextant mask")
+}
+
+// Use one noise value for all channels so gray samples stay neutral.
+fn dither(samples: &mut [Rgb], phase: u32, percent: i16) {
+    let seed = phase.wrapping_mul(0x9e37_79b9);
+    for (index, Rgb(r, g, b)) in samples.iter_mut().enumerate() {
+        let mut hash = seed.wrapping_add(index as u32);
+        hash = (hash ^ (hash >> 16)).wrapping_mul(0x7feb_352d);
+        hash = (hash ^ (hash >> 15)).wrapping_mul(0x846c_a68b);
+        let offset = (((hash >> 24) as i16 - 128) * percent / 100) as i8;
+        for channel in [r, g, b] {
+            *channel = channel.saturating_add_signed(offset);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -526,5 +566,60 @@ mod tests {
                 expected.as_bytes()
             );
         }
+    }
+
+    fn gray_frame_at(color: ColorMode, noise: bool, elapsed_ms: u64, interval_ms: u64) -> Vec<u8> {
+        let palette = [Rgb(128, 128, 128); 256];
+        let frame = IndexedFrame::new(
+            FrameSize {
+                width: 1,
+                height: 1,
+            },
+            1,
+            &[0],
+            &palette,
+        )
+        .unwrap();
+        let options = DisplayOptions {
+            columns: 12,
+            color,
+            noise,
+            noise_speed: Duration::from_millis(interval_ms),
+            ..Default::default()
+        };
+        Renderer::default()
+            .render_at(&frame, &options, Duration::from_millis(elapsed_ms))
+            .unwrap()
+            .to_vec()
+    }
+
+    #[test]
+    fn noise_changes_at_interval_boundaries_and_is_replayable() {
+        let at = |ms, interval| gray_frame_at(ColorMode::Dark, true, ms, interval);
+        assert_eq!(at(0, 75), at(74, 75));
+        assert_ne!(at(74, 75), at(75, 75));
+        assert_eq!(at(75, 75), at(199, 100));
+        assert_eq!(at(150, 75), at(200, 100));
+    }
+
+    #[test]
+    fn noise_can_be_disabled_and_never_affects_true_color() {
+        for mode in [
+            ColorMode::Ansi8,
+            ColorMode::Ansi16,
+            ColorMode::Ansi256,
+            ColorMode::Dark,
+        ] {
+            assert_eq!(
+                gray_frame_at(mode, false, 0, 75),
+                gray_frame_at(mode, false, 750, 75)
+            );
+        }
+        let no_noise = gray_frame_at(ColorMode::TrueColor, false, 0, 75);
+        assert_eq!(no_noise, gray_frame_at(ColorMode::TrueColor, true, 550, 75));
+        assert_ne!(
+            gray_frame_at(ColorMode::Ansi8, false, 0, 75),
+            gray_frame_at(ColorMode::Ansi8, true, 0, 75)
+        );
     }
 }

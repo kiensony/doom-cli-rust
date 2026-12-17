@@ -64,7 +64,7 @@ during rendering, since the [CLI hook][hook] also runs between rows.
 | Colors | `24bit`, `8bit`, `4bit`, `3bit`, `light`, `dark` | Reject `light` and `dark` unless using `sextant` |
 | 8-bit conversion | The C implementation approximates the color cube with equal steps | Compare the xterm cube levels (0, 95, 135, 175, 215, 255) and grayscale ramp (8–238) using the original RGB error weights |
 | Scaling | The [README][readme] describes filters. The [parser][options] rejects explicit `-filter` and the draw loop uses nearest sampling | Test a known source pixel and return a clear unsupported-option error |
-| Noise | `-noise on/off` and `-noise-speed` exist. Default interval is 75 ms. `-noise-strength` is unimplemented | Test fixed timestamps and reject an explicit strength |
+| Noise | The C frontend cycles texture data, with a 75 ms default interval | Generate repeatable per-sample noise from elapsed time. Keep grays neutral and bypass all noise for true color. Reject `-noise-strength` |
 | Invalid input | C uses `atoi` and aborts on some bad options | Validate before touching the terminal. Require 3–1024 columns to bound memory and a positive noise interval in milliseconds |
 | Forwarding | C scans a shared argument list | Use the first occurrence of each display flag. Preserve other arguments in order. After `--`, forward even display flags verbatim |
 
