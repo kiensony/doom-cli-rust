@@ -169,3 +169,27 @@ fn tiny_window_keeps_input_live_until_a_row_fits_again() {
     live.send(b"q");
     live.check_exit(true);
 }
+
+#[test]
+fn play_menu_handles_input_and_restores_the_terminal() {
+    let mut live = Live::start(&["--play", "-columns", "36"]);
+    live.wait_for(b"\x1b[?2026l");
+    live.send(b"\r");
+    live.wait_for(b"\x1b[48;2;49;232;255m ");
+    live.wait_for(b"\x1b[?2026l");
+    live.send(b"\x1b[B");
+    live.wait_for(b"\x1b[?2026l");
+    live.send(b"q");
+    live.check_exit(true);
+}
+
+#[test]
+fn play_restores_keyboard_reporting_after_encoded_ctrl_c() {
+    let mut live = Live::start(&["--play"]);
+    live.wait_for(b"\x1b[>11u\x1b[?u");
+    live.send(b"\x1b[?11u\x1b[13u\x1b[13;1:3u");
+    live.wait_for(b"\x1b[?2026l");
+    live.send(b"\x1b[99;5u");
+    live.wait_for(b"\x1b[<u");
+    live.check_exit(true);
+}

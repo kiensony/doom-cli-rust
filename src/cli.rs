@@ -13,6 +13,7 @@ pub enum Mode {
     #[default]
     Demo,
     Live,
+    Play,
     Engine(OsString),
     Help,
 }
@@ -37,7 +38,9 @@ pub enum ParseError {
 impl std::fmt::Display for ParseError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::ConflictingModes => f.write_str("choose one of --demo, --live or --engine"),
+            Self::ConflictingModes => {
+                f.write_str("choose one of --play, --demo, --live or --engine")
+            }
             Self::Missing(name) => write!(f, "{name} needs a value"),
             Self::Invalid(name, value) => write!(f, "invalid value {value:?} for {name}"),
             Self::Unsupported(name) => write!(
@@ -68,7 +71,7 @@ impl Cli {
                         ..Self::default()
                     });
                 }
-                "--demo" | "--live" | "--engine" => {
+                "--demo" | "--live" | "--play" | "--engine" => {
                     if selected {
                         return Err(ParseError::ConflictingModes);
                     }
@@ -76,6 +79,7 @@ impl Cli {
                     cli.mode = match name.as_str() {
                         "--demo" => Mode::Demo,
                         "--live" => Mode::Live,
+                        "--play" => Mode::Play,
                         _ => {
                             let path = args
                                 .next()

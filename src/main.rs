@@ -9,12 +9,14 @@ use std::time::{Duration, Instant};
 use doom_cli_rust::cli::{Cli, Mode};
 use doom_cli_rust::demo::Bars;
 use doom_cli_rust::engine::{Engine, Frontend, process::ProcessEngine};
+use doom_cli_rust::game::Game;
 use doom_cli_rust::terminal::{Session, write_frame};
 use signal_hook::consts::signal::{SIGHUP, SIGINT, SIGTERM};
 
 const HELP: &str = "\
-doom-cli-rust [--demo | --live | --engine PATH] [options] [-- engine arguments]
+doom-cli-rust [--play | --demo | --live | --engine PATH] [options] [-- args]
 
+    --play              Play Relay Zero, the built-in first-person shooter
     --demo              Print one synthetic frame (default)
     --live              Run interactive color bars in a terminal
     --engine PATH       Launch a DCR1 frame source
@@ -30,6 +32,12 @@ doom-cli-rust [--demo | --live | --engine PATH] [options] [-- engine arguments]
 
 Light and dark require sextant. Use -- before literal engine options.
 In live color bars, Left/Right rotate, Space toggles cycling and Q or Esc exits.
+
+Relay Zero
+    Power both relays, then use the exit. Up/Down move, Left/Right turn.
+    X + Left/Right or A/D strafe. Z fires. 1-7 select a weapon.
+    Space opens doors, switches on relays and uses the exit.
+    Enter opens the menu or confirms a choice. M map, H help, Q quit.
 ";
 
 const TICK: Duration = Duration::from_nanos(1_000_000_000 / 35);
@@ -75,13 +83,20 @@ fn run(cli: Cli) -> io::Result<()> {
     }
     let mut drive = |engine: &mut dyn Engine| match count {
         Some(n) => print_frames(&mut frontend, engine, n),
-        None => live(&mut frontend, engine, cli.display.columns),
+        None => live(
+            &mut frontend,
+            engine,
+            cli.display.columns,
+            cli.mode == Mode::Play,
+        ),
     };
-    if let Mode::Engine(path) = cli.mode {
-        let mut engine = ProcessEngine::spawn(&path, &cli.engine_args)
+    if let Mode::Engine(path) = &cli.mode {
+        let mut engine = ProcessEngine::spawn(path, &cli.engine_args)
             .map_err(|e| io::Error::new(e.kind(), format!("cannot launch {path:?}: {e}")))?;
         drive(&mut engine)?;
         engine.close()
+    } else if cli.mode == Mode::Play {
+        drive(&mut Game::default())
     } else {
         drive(&mut Bars::default())
     }
@@ -98,13 +113,22 @@ fn print_frames(frontend: &mut Frontend, engine: &mut dyn Engine, count: u32) ->
     Ok(())
 }
 
-fn live(frontend: &mut Frontend, engine: &mut dyn Engine, requested: usize) -> io::Result<()> {
+fn live(
+    frontend: &mut Frontend,
+    engine: &mut dyn Engine,
+    requested: usize,
+    play: bool,
+) -> io::Result<()> {
     let stop = Arc::new(AtomicBool::new(false));
     for signal in [SIGINT, SIGHUP, SIGTERM] {
         signal_hook::flag::register(signal, Arc::clone(&stop))?;
     }
     let stdin = io::stdin();
     let mut session = Session::start(&stdin, io::stdout().lock())?;
+    if play {
+        frontend.use_game_controls();
+        session.request_key_reports()?;
+    }
     let start = Instant::now();
     let mut next = Duration::ZERO;
     let mut visible = true;
@@ -114,7 +138,9 @@ fn live(frontend: &mut Frontend, engine: &mut dyn Engine, requested: usize) -> i
             break;
         };
         let now = start.elapsed();
-        frontend.receive(&bytes[..n], now);
+        if !frontend.poll_input(engine, &bytes[..n], now) {
+            break;
+        }
         if now >= next {
             let size = rustix::termios::tcgetwinsize(&stdin)?;
             // Some PTYs report zero until the first window size update.
