@@ -6,6 +6,7 @@ default-run = "doom-cli-rust"
 
 [dependencies]
 rustix = { version = "1", features = ["event", "termios"] }
+signal-hook = { version = "0.3", default-features = false }
 
 [dev-dependencies]
 rustix-openpty = "0.2"

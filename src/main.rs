@@ -1,11 +1,16 @@
-use std::io::{self, Write};
+use std::io::{self, IsTerminal, Write};
 use std::process::ExitCode;
-use std::time::Duration;
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
+use std::time::{Duration, Instant};
 
 use doom_cli_rust::cli::{Cli, Mode};
 use doom_cli_rust::demo::Bars;
 use doom_cli_rust::engine::{Engine, Frontend, process::ProcessEngine};
-use doom_cli_rust::terminal::write_frame;
+use doom_cli_rust::terminal::{Session, write_frame};
+use signal_hook::consts::signal::{SIGHUP, SIGINT, SIGTERM};
 
 const HELP: &str = "\
 doom-cli-rust [--demo | --live | --engine PATH] [options] [-- engine arguments]
@@ -61,11 +66,14 @@ fn run(cli: Cli) -> io::Result<()> {
         .frames
         .map(|n| n.get())
         .or_else(|| (cli.mode == Mode::Demo).then_some(1));
+    if count.is_none() && (!io::stdin().is_terminal() || !io::stdout().is_terminal()) {
+        return Err(io::Error::other(
+            "interactive mode needs a terminal, or use --frames N",
+        ));
+    }
     let mut drive = |engine: &mut dyn Engine| match count {
         Some(n) => print_frames(&mut frontend, engine, n),
-        None => Err(io::Error::other(
-            "interactive mode needs a terminal, or use --frames N",
-        )),
+        None => live(&mut frontend, engine),
     };
     if let Mode::Engine(path) = cli.mode {
         let mut engine = ProcessEngine::spawn(&path, &cli.engine_args)
@@ -85,4 +93,34 @@ fn print_frames(frontend: &mut Frontend, engine: &mut dyn Engine, count: u32) ->
         write_frame(&mut stdout, frame)?;
     }
     Ok(())
+}
+
+fn live(frontend: &mut Frontend, engine: &mut dyn Engine) -> io::Result<()> {
+    let stop = Arc::new(AtomicBool::new(false));
+    for signal in [SIGINT, SIGHUP, SIGTERM] {
+        signal_hook::flag::register(signal, Arc::clone(&stop))?;
+    }
+    let stdin = io::stdin();
+    let mut session = Session::start(&stdin, io::stdout().lock())?;
+    let start = Instant::now();
+    let mut next = Duration::ZERO;
+    let mut bytes = [0; 256];
+    while !stop.load(Ordering::Relaxed) {
+        let Some(n) = session.read(&mut bytes)? else {
+            break;
+        };
+        let now = start.elapsed();
+        frontend.receive(&bytes[..n], now);
+        if now >= next {
+            let Some(frame) = frontend.tick(engine, now)? else {
+                break;
+            };
+            // The last line feed would scroll a frame that exactly fits.
+            session.present(frame.strip_suffix(b"\n").unwrap_or(frame))?;
+            next = now + TICK;
+        }
+        let remaining = next.saturating_sub(start.elapsed());
+        std::thread::sleep(remaining.min(Duration::from_millis(4)));
+    }
+    session.finish()
 }

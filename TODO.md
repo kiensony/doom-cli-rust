@@ -1,6 +1,6 @@
 # Rust port checklist
 
-**Next task** — Expose single-frame, interactive and external engine modes in the CLI.
+**Next task** — Verify the CLI locally and through an isolated SSH session.
 The first visible milestone is a synthetic color pattern rendered in a terminal.
 It needs no engine or game data.
 
@@ -62,7 +62,7 @@ and review the diff. Check the box with the change and make
 - [x] Exercise the interface with a fake engine that changes palettes, receives input and exits cleanly.
 - [x] Connect a standalone test engine with synthetic data. Verify startup, frame updates, input and shutdown without game files.
 - [x] Parse single-frame, interactive and external engine modes and a frame count.
-- [ ] Run the frontend from the CLI and verify the live path in a pseudoterminal.
+- [x] Run the frontend from the CLI and verify the live path in a pseudoterminal.
 - [ ] Test a local terminal and an SSH session. Record supported modes, font requirements and known limitations in [README.md](README.md).
 - [ ] Publish the verified build, run and troubleshooting commands in the README and refresh [HANDOFF.md](HANDOFF.md).
 
