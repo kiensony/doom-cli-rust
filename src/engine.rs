@@ -47,7 +47,7 @@ impl Frontend {
     /// Events are consumed once, including when the engine returns an error.
     pub fn tick(
         &mut self,
-        engine: &mut impl Engine,
+        engine: &mut (impl Engine + ?Sized),
         elapsed: Duration,
     ) -> io::Result<Option<&[u8]>> {
         self.input.feed(&[], elapsed);
