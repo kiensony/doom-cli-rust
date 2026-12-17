@@ -114,3 +114,29 @@ fn live_ctrl_c_restores_terminal_modes() {
 fn failed_child_restores_the_terminal_before_reporting_failure() {
     Live::start(&["--engine", "/bin/false"]).check_exit(false);
 }
+
+#[test]
+fn live_view_shrinks_and_grows_with_a_terminal_resize() {
+    let mut live = Live::start(&["--live"]);
+    live.wait_for(b"\x1b[?2026l");
+    for (cols, rows, needle) in [
+        (4, 2, b"\x1b[48;2;0;0;255m \x1b[0m\x1b[?2026l".as_slice()),
+        (8, 2, b"\x1b[48;2;0;0;255m \x1b[0m\r\n"),
+        (6, 1, b"\x1b[48;2;0;0;255m \x1b[0m\x1b[?2026l"),
+    ] {
+        rustix::termios::tcsetwinsize(
+            &live.pair.user,
+            rustix::termios::Winsize {
+                ws_row: rows,
+                ws_col: cols,
+                ws_xpixel: 0,
+                ws_ypixel: 0,
+            },
+        )
+        .unwrap();
+        live.wait_for(b"\x1b[2J");
+        live.wait_for(needle);
+    }
+    live.send(b"q");
+    live.check_exit(true);
+}

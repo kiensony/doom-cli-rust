@@ -84,6 +84,11 @@ impl<'a, W: io::Write> Session<'a, W> {
         Ok((!bytes[..n].contains(&3)).then_some(n))
     }
 
+    /// Remove stale rows when the next frame changes dimensions.
+    pub fn clear(&mut self) -> io::Result<()> {
+        self.output.write_all(b"\x1b[2J")
+    }
+
     /// Bracket a frame with synchronized updates and return to the origin.
     pub fn present(&mut self, bytes: &[u8]) -> io::Result<()> {
         self.output.write_all(b"\x1b[?2026h\x1b[H")?;

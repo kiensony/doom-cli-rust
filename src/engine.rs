@@ -27,6 +27,21 @@ pub struct Frontend {
 }
 
 impl Frontend {
+    /// Change width without losing pending input or the current palette.
+    /// Report whether the caller should clear the previous image.
+    pub fn set_columns(&mut self, columns: usize) -> Result<bool, RenderError> {
+        if columns == self.options.columns {
+            return Ok(false);
+        }
+        let updated = DisplayOptions {
+            columns,
+            ..self.options
+        };
+        updated.grid()?;
+        self.options = updated;
+        Ok(true)
+    }
+
     /// Validate all display settings before a live session touches a TTY.
     pub fn new(options: DisplayOptions) -> Result<Self, RenderError> {
         options.grid()?;

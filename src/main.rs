@@ -73,7 +73,7 @@ fn run(cli: Cli) -> io::Result<()> {
     }
     let mut drive = |engine: &mut dyn Engine| match count {
         Some(n) => print_frames(&mut frontend, engine, n),
-        None => live(&mut frontend, engine),
+        None => live(&mut frontend, engine, cli.display.columns),
     };
     if let Mode::Engine(path) = cli.mode {
         let mut engine = ProcessEngine::spawn(&path, &cli.engine_args)
@@ -95,7 +95,7 @@ fn print_frames(frontend: &mut Frontend, engine: &mut dyn Engine, count: u32) ->
     Ok(())
 }
 
-fn live(frontend: &mut Frontend, engine: &mut dyn Engine) -> io::Result<()> {
+fn live(frontend: &mut Frontend, engine: &mut dyn Engine, requested: usize) -> io::Result<()> {
     let stop = Arc::new(AtomicBool::new(false));
     for signal in [SIGINT, SIGHUP, SIGTERM] {
         signal_hook::flag::register(signal, Arc::clone(&stop))?;
@@ -112,6 +112,18 @@ fn live(frontend: &mut Frontend, engine: &mut dyn Engine) -> io::Result<()> {
         let now = start.elapsed();
         frontend.receive(&bytes[..n], now);
         if now >= next {
+            let size = rustix::termios::tcgetwinsize(&stdin)?;
+            // Some PTYs report zero until the first window size update.
+            let mut columns = requested;
+            if size.ws_col > 0 {
+                columns = columns.min(usize::from(size.ws_col));
+            }
+            if size.ws_row > 0 {
+                columns = columns.min(usize::from(size.ws_row) * 3 + 2);
+            }
+            if frontend.set_columns(columns).map_err(io::Error::other)? {
+                session.clear()?;
+            }
             let Some(frame) = frontend.tick(engine, now)? else {
                 break;
             };
