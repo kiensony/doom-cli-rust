@@ -157,6 +157,9 @@ pub struct Input {
 }
 
 impl Input {
+    /// Includes reserved slots for future releases.
+    pub const CAPACITY: usize = 64;
+
     /// Process new input and expire old presses, including when bytes is empty.
     /// An expired key must be released before a new press can be delivered.
     pub fn feed(&mut self, bytes: &[u8], now: Duration) {
@@ -171,7 +174,9 @@ impl Input {
         self.decoder.feed(bytes, now, |key| {
             if let Some((_, timing)) = self.held.iter_mut().find(|(k, _)| *k == key) {
                 timing.repeat(now);
-            } else {
+            } else if self.events.len() + self.held.len() + 2 <= Self::CAPACITY {
+                // Each accepted press consumes a queue entry and reserves one
+                // for its release. Ignore excess new keys, never a release.
                 self.held.push((key, RepeatTiming::press(now)));
                 self.events.push_back(KeyEvent::Press(key));
             }
@@ -314,6 +319,39 @@ mod tests {
         input.feed(b"\x1b[A", ms(545));
         assert_eq!(input.next_event(), Some(KeyEvent::Release(Key::UP)));
         assert_eq!(input.next_event(), Some(KeyEvent::Press(Key::UP)));
+        assert_eq!(input.next_event(), None);
+    }
+
+    #[test]
+    fn queue_overflow_reserves_releases_and_recovers_after_a_drain() {
+        let mut input = Input::default();
+        let burst = (b'0'..=b'Z').collect::<Vec<_>>();
+        input.feed(&burst, ms(0));
+        input.feed(b"", ms(550));
+        let mut drained = Vec::new();
+        while let Some(event) = input.next_event() {
+            drained.push(event);
+        }
+        assert_eq!(drained.len(), 64);
+        for (i, &ascii) in burst[..32].iter().enumerate() {
+            assert_eq!(drained[i], KeyEvent::Press(Key(ascii)));
+            assert_eq!(drained[i + 32], KeyEvent::Release(Key(ascii)));
+        }
+        input.feed(b"z", ms(600));
+        assert_eq!(input.next_event(), Some(KeyEvent::Press(Key::FIRE)));
+        assert_eq!(input.next_event(), Some(KeyEvent::Press(Key(b'Z'))));
+    }
+
+    #[test]
+    fn queue_preserves_pending_releases_even_when_new_presses_arrive() {
+        let mut input = Input::default();
+        for ms_now in 0..70 {
+            input.feed(b"b", ms(ms_now * 600));
+        }
+        for _ in 0..32 {
+            assert_eq!(input.next_event(), Some(KeyEvent::Press(Key(b'B'))));
+            assert_eq!(input.next_event(), Some(KeyEvent::Release(Key(b'B'))));
+        }
         assert_eq!(input.next_event(), None);
     }
 }

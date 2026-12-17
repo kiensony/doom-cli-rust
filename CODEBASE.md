@@ -65,6 +65,11 @@ smoothed period. All release deadlines include 20 ms of tolerance. This
 replaces the C backend’s shared measurement history and keeps tests independent
 of scheduler timing.
 
+The queue holds 64 transitions. Every new press reserves room for its future
+release. If two slots are unavailable the queue ignores the incoming press.
+Repeats of held keys still refresh their timers. The consumer removes events
+in arrival order.
+
 ## Compatibility decisions
 
 | Area | Observed upstream behavior | Rust target and test |

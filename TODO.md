@@ -1,6 +1,6 @@
 # Rust port checklist
 
-**Next task** — Bound the input queue while guaranteeing releases.
+**Next task** — Define the frame, palette, timing and input contract for an engine.
 The first visible milestone is a synthetic color pattern rendered in a terminal.
 It needs no engine or game data.
 
@@ -54,7 +54,7 @@ and review the diff. Check the box with the change and make
 - [x] Decode arrow keys across split reads. Test a lone Escape and an incomplete sequence with a controlled clock.
 - [x] Track per-key repeat timing. Replay a quick tap and a held key without real sleeps.
 - [x] Synthesize key releases. Check that each released key produces one release event and an idle poll produces none.
-- [ ] Drain events in order while rendering. Choose and test a queue overflow policy so keys cannot stay pressed indefinitely.
+- [x] Drain events in order while rendering. Choose and test a queue overflow policy so keys cannot stay pressed indefinitely.
 
 ## 6. Connect and verify the frontend
 
