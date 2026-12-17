@@ -5,6 +5,7 @@ mod color;
 pub mod demo;
 pub mod engine;
 pub mod frame;
+pub mod game;
 pub mod input;
 pub mod layout;
 pub mod render;
