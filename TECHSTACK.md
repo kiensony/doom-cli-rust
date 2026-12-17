@@ -97,3 +97,18 @@ results on the development host. Times are microseconds per frame.
 Decoded glyphs and colors matched the baseline across 18 valid mode pairs,
 four widths, two noise settings and four timestamps each. Repeated colors
 give the clearest savings. Timings are observations from one run.
+
+### Filter and noise tradeoffs
+
+On a 4 × 4 black-and-white checkerboard reduced to 2 × 2, nearest sampling
+picked four black pixels. The box filter produced four gray pixels with RGB
+channels of 128. It keeps fine patterns visible as an average color. On the
+80-column detail pattern in true-color sextant mode, the same run measured
+864 µs and 83,292 bytes per frame for nearest, versus 2,441 µs and 86,148
+bytes for box. Nearest remains the default. Try `--filter box` if thin lines
+disappear when downscaling.
+
+For the first frame of `cargo run --locked -- -color dark --noise-strength 20`,
+45 of 2,080 glyphs changed relative to strength 0. At strength 95, the
+monochrome default, 820 changed. At 100, 943 changed. A lower strength
+reduces visible grain. Use 0 to keep a static image stable across ticks.

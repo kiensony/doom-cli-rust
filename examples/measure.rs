@@ -3,7 +3,7 @@
 use doom_cli_rust::demo::color_bars;
 use doom_cli_rust::frame::{IndexedFrame, Rgb, SOURCE_SIZE};
 use doom_cli_rust::layout::Charset;
-use doom_cli_rust::render::{ColorMode, DisplayOptions, RenderError, Renderer};
+use doom_cli_rust::render::{ColorMode, DisplayOptions, Filter, RenderError, Renderer};
 use std::hint::black_box;
 use std::time::{Duration, Instant};
 
@@ -33,35 +33,47 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let colors = std::array::from_fn(|i| Rgb(i as u8, (i * 3) as u8, (i * 7) as u8));
     let detail = IndexedFrame::new(SOURCE_SIZE, 320, &pattern, &colors)?;
     println!("80 columns, 5 batches of {FRAMES} frames each, median CPU-side elapsed time");
-    for (name, frame, charset, color) in [
+    for (name, frame, charset, color, filter) in [
         (
             "bars / half / 24bit",
             &bars,
             Charset::Half,
             ColorMode::TrueColor,
+            Filter::Nearest,
         ),
         (
             "bars / sextant / 24bit",
             &bars,
             Charset::Sextant,
             ColorMode::TrueColor,
+            Filter::Nearest,
         ),
         (
             "detail / sextant / 24bit",
             &detail,
             Charset::Sextant,
             ColorMode::TrueColor,
+            Filter::Nearest,
+        ),
+        (
+            "detail / sextant / 24bit / box",
+            &detail,
+            Charset::Sextant,
+            ColorMode::TrueColor,
+            Filter::Box,
         ),
         (
             "detail / sextant / 8bit",
             &detail,
             Charset::Sextant,
             ColorMode::Ansi256,
+            Filter::Nearest,
         ),
     ] {
         let options = DisplayOptions {
             charset,
             color,
+            filter,
             ..Default::default()
         };
         let mut runs = Vec::new();
@@ -72,7 +84,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let (elapsed, bytes) = runs[2];
         let micros = elapsed.as_secs_f64() * 1_000_000.0 / f64::from(FRAMES);
         println!(
-            "{name:26} {micros:7.1} us/frame   {:6} bytes/frame",
+            "{name:32} {micros:7.1} us/frame   {:6} bytes/frame",
             bytes / FRAMES as usize
         );
     }
