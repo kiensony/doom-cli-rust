@@ -7,6 +7,11 @@ independent function. You run the Git commands. Nothing here pushes to GitHub.
 Run each block from the repository root. Stop on a failed check. Review the
 staged files before each commit because `git commit` includes the entire index.
 
+The guides, Cargo setup and first layout function are already committed.
+The setup commands and `frame_size` example describe the initial work. For a
+new function, [define its behavior](#define-the-function) and substitute its
+paths and test names throughout. Keep existing modules intact.
+
 ## Save the guides once
 
 ```sh

@@ -1,8 +1,7 @@
 # Rust port checklist
 
-**Next task** — Verify the CLI locally and through an isolated SSH session.
-The first visible milestone is a synthetic color pattern rendered in a terminal.
-It needs no engine or game data.
+**Current status** — The synthetic frontend runs locally and over SSH.
+See [Run on Linux](README.md#run-on-linux) for commands.
 
 Work down the list in order. Function names are suggestions. For each function,
 add a failing test, implement it, run the [checks](HOW_TO_IMPLEMENT_FUNCTION.md#verify-the-function)
@@ -63,7 +62,7 @@ and review the diff. Check the box with the change and make
 - [x] Connect a standalone test engine with synthetic data. Verify startup, frame updates, input and shutdown without game files.
 - [x] Parse single-frame, interactive and external engine modes and a frame count.
 - [x] Run the frontend from the CLI and verify the live path in a pseudoterminal.
-- [ ] Test a local terminal and an SSH session. Record supported modes, font requirements and known limitations in [README.md](README.md).
+- [x] Test a local terminal and an SSH session. Record supported modes, font requirements and known limitations in [README.md](README.md).
 - [ ] Publish the verified build, run and troubleshooting commands in the README and refresh [HANDOFF.md](HANDOFF.md).
 
 ## Optional improvements

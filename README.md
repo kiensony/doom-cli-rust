@@ -2,27 +2,73 @@
 
 **Original project · [ludocode/doom-cli](https://github.com/ludocode/doom-cli)**
 
-This repository is a Rust port in progress of Ludocode’s terminal
-frontend. The original C project builds on [DoomGeneric](https://github.com/ozkl/doomgeneric).
+This Rust port of Ludocode’s terminal frontend turns indexed pixels into
+ANSI colors and Unicode blocks. It translates terminal input into key presses
+and releases. The original C project builds on [DoomGeneric](https://github.com/ozkl/doomgeneric).
 
-The goal is to display indexed frames in a text terminal using ANSI colors and
-Unicode blocks, and turn terminal input into key presses and releases. The first
-milestone is a testable renderer that works with synthetic frames.
+**What runs here** — A synthetic color-bar demo and a standalone test engine.
+The repository includes no game engine or WAD files. See the [original C build
+instructions](https://github.com/ludocode/doom-cli#quick-start) for the upstream game.
 
-**Status** — The Rust 2024 library and a standalone color-bar example run
-without an engine or game data. For the working C version, see the
-[original build and run instructions](https://github.com/ludocode/doom-cli#quick-start).
+## Run on Linux
 
-## Try a frame
+Use stable Rust and a UTF-8 terminal. Start with half blocks, which work in
+many common fonts.
 
-Use a UTF-8 terminal with true color and at least 80 columns.
+```sh
+cargo run --locked -- --live -charset half
+```
+
+Press **Left** or **Right** to rotate the colors and **Space** to toggle
+automatic cycling. **Q**, **Escape** or **Ctrl+C** returns to the shell.
+The image shrinks to fit the terminal and grows back up to the requested width.
+
+To print one frame and exit, run `cargo run --locked`. The [library example](examples/color_bars.rs)
+prints 80 columns and 26 rows of true-color half blocks.
 
 ```sh
 cargo run --locked --example color_bars
 ```
 
-The example prints eight color bars, a reversed strip and a grayscale ramp,
-then returns to the shell. It writes 26 rows of upper half blocks.
+### Run the test engine in a separate process
+
+```sh
+cargo build --locked --bins
+target/debug/doom-cli-rust --engine target/debug/synthetic-engine -charset half
+```
+
+The second command launches the bundled test process and uses the same
+controls. Only run trusted programs with `--engine`. A custom engine must
+implement the [DCR1 protocol](CODEBASE.md#standalone-engine-protocol).
+Arguments following `--` pass straight through to that executable.
+
+## Display options
+
+| Option | Supported settings | Default |
+| --- | --- | --- |
+| `-columns N` | 3 through 1024, with one image row per three columns | 80 |
+| `-charset MODE` | `sextant`, `quadrant`, `half`, `space` | `sextant` |
+| `-color MODE` | `24bit`, `8bit`, `4bit`, `3bit`, `light`, `dark` | `24bit` |
+| `-noise MODE` | `on` or `off` | On except in true color |
+| `-noise-speed MS` | Positive interval between dither patterns | 75 ms |
+| `--frames N` | Print a fixed number of frames without reading the terminal | One for the demo, interactive for `--live` and `--engine` |
+
+### Troubleshooting
+
+- **Missing glyphs or uneven rows** — Sextants need a font with the Unicode
+  block sextants and single-cell character widths. Try `-charset quadrant`,
+  then `-charset half` or `-charset space`.
+- **Incorrect colors** — Try `-color 8bit -noise off`. For monochrome
+  output choose `-charset sextant -color dark` or `-color light` to match
+  the background.
+- **Redirected output** — Use `--frames 2` to capture two frames without
+  switching screens. Interactive sessions require a TTY on input and output.
+- **SSH** — Allocate a terminal with `ssh -t`. For a slower connection start
+  with `-columns 48 -charset space -color 3bit -noise off`. Local TTY and
+  isolated OpenSSH tests covered input, frame changes and terminal restoration.
+  Network latency and font rendering still depend on the client.
+- **Input delay** — Terminal input provides key presses. Releases are estimated
+  from repeat timing. See the [timing rules](CODEBASE.md#input-path).
 
 ## Build and check
 
@@ -40,8 +86,7 @@ for all four terminal character sets.
 
 ## Start here
 
-See the [project checklist](TODO.md) for completed work, the next function
-and milestones through terminal and engine integration.
+See the [project checklist](TODO.md) for completed work and optional experiments.
 
 1. Read the [handoff](HANDOFF.md) for the next task and its acceptance criteria.
 2. Check the [toolchain and setup](TECHSTACK.md).
@@ -50,7 +95,7 @@ and milestones through terminal and engine integration.
 
 | Guide | What it covers |
 | --- | --- |
-| [Codebase](CODEBASE.md) | Pinned C reference, proposed Rust modules and compatibility tests |
+| [Codebase](CODEBASE.md) | Pinned C reference, Rust modules and compatibility tests |
 | [Coding conventions](CODING_CONVENTION.md) | Rust style, errors, input timing and terminal cleanup |
 | [Agent instructions](AGENTS.md) | How an assistant should work in this repository |
 

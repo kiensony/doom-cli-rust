@@ -5,7 +5,7 @@
 | Area | Choice | Reason |
 | --- | --- | --- |
 | Language | Stable Rust, edition 2024 | Use the stable compiler and standard tooling |
-| Package | One Cargo package named `doom-cli-rust` | Test logic in `src/lib.rs` before adding a thin `src/main.rs` |
+| Package | One Cargo package named `doom-cli-rust` | Share the library between the frontend, color-bar example and test engine |
 | First platform | Linux with a UTF-8 ANSI terminal | Exercise the POSIX input and output behavior of the [original frontend](CODEBASE.md) |
 | Core | Standard library, synchronous loop | Keep frame, input and timing behavior deterministic |
 | Output | Reusable `Vec<u8>` and `std::io::Write` | Compare exact bytes in tests and write buffered frames to locked stdout |
@@ -16,6 +16,8 @@ The core uses the standard library. The Linux terminal backend uses `rustix`
 for safe termios access and byte reads. Immediate reads use `VMIN=0` and
 `VTIME=0`, so file flags stay unchanged. Tests use `rustix-openpty` to check
 that the terminal regains its original settings, including a custom echo mode.
+`signal-hook` signals the live loop to shut down on SIGINT, SIGTERM and
+SIGHUP. Raw Ctrl+C is handled directly as a byte.
 
 ## Check your workstation
 
@@ -65,8 +67,9 @@ Zero tests are expected only for this empty library. Update the status in
 separately using the [local commit guide](HOW_TO_IMPLEMENT_FUNCTION.md#save-the-cargo-scaffold-once).
 Use `cargo run -- …` only after adding a binary target.
 
-## Decisions for later
+## Engine integration
 
-- **Engine integration.** Decide how to supply frames and receive input after
-  the frontend works with fixtures. If a C adapter is chosen, isolate its ABI,
-  ownership rules and build requirements. No engine is bundled here.
+The [engine interface](CODEBASE.md#engine-interface) accepts an in-process Rust
+implementation or a standalone DCR1 process over pipes. The frontend uses
+`rustix` polling for bounded pipe operations. Only synthetic data is required
+to build and run the included programs.
