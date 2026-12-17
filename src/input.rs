@@ -44,6 +44,8 @@ impl Key {
 #[derive(Default)]
 pub struct Decoder {
     state: Escape,
+    parameters: Vec<u8>,
+    reports_releases: bool,
 }
 
 #[derive(Default)]
@@ -58,11 +60,25 @@ impl Decoder {
     /// Supply the time since session start, including on empty polls. Wait
     /// up to 30 ms between escape bytes, then discard an unfinished CSI or SS3 sequence.
     pub fn feed(&mut self, bytes: &[u8], now: Duration, mut emit: impl FnMut(Key)) {
+        self.decode(bytes, now, false, |event, _| {
+            if let KeyEvent::Press(key) = event {
+                emit(key);
+            }
+        });
+    }
+
+    fn decode(
+        &mut self,
+        bytes: &[u8],
+        now: Duration,
+        game: bool,
+        mut emit: impl FnMut(KeyEvent, bool),
+    ) {
         let expired = |at| now.saturating_sub(at) >= Duration::from_millis(30);
         match self.state {
             Escape::Started(at) if expired(at) => {
                 self.state = Escape::Idle;
-                emit(Key::ESCAPE);
+                emit(KeyEvent::Press(Key::ESCAPE), false);
             }
             Escape::Sequence(at) if expired(at) => self.state = Escape::Idle,
             _ => {}
@@ -70,18 +86,20 @@ impl Decoder {
         for &byte in bytes {
             match std::mem::take(&mut self.state) {
                 Escape::Started(_) if matches!(byte, b'[' | b'O') => {
+                    self.parameters.clear();
                     self.state = Escape::Sequence(now);
                     continue;
                 }
-                Escape::Started(_) => emit(Key::ESCAPE),
+                Escape::Started(_) => emit(KeyEvent::Press(Key::ESCAPE), false),
                 Escape::Sequence(_) if byte != 27 => {
-                    match byte {
-                        b'A' => emit(Key::UP),
-                        b'B' => emit(Key::DOWN),
-                        b'C' => emit(Key::RIGHT),
-                        b'D' => emit(Key::LEFT),
-                        0x20..=0x3f => self.state = Escape::Sequence(now),
-                        _ => {}
+                    if (0x20..=0x3f).contains(&byte) {
+                        // Discard oversized reports through their final byte.
+                        if game && self.parameters.len() <= 32 {
+                            self.parameters.push(byte);
+                        }
+                        self.state = Escape::Sequence(now);
+                    } else if self.parameters.len() <= 32 {
+                        self.sequence(byte, game, &mut emit);
                     }
                     continue;
                 }
@@ -90,8 +108,48 @@ impl Decoder {
             if byte == 27 {
                 self.state = Escape::Started(now);
             } else {
-                Key::ordinary(byte).for_each(&mut emit);
+                Key::ordinary(byte).for_each(|key| emit(KeyEvent::Press(key), false));
             }
+        }
+    }
+
+    // Kitty keyboard protocol. Only trust holds after the terminal confirms
+    // both event types (2) and reporting of ordinary keys (8).
+    fn sequence(&mut self, byte: u8, game: bool, mut emit: impl FnMut(KeyEvent, bool)) {
+        let params = std::str::from_utf8(&self.parameters).expect("CSI parameters are ASCII");
+        if game
+            && byte == b'u'
+            && let Some(flags) = params.strip_prefix('?')
+        {
+            self.reports_releases = flags.parse::<u8>().is_ok_and(|flags| flags & 10 == 10);
+            return;
+        }
+        let mut fields = params.split(';');
+        let code = fields.next().unwrap_or_default();
+        let mut mods = fields.next().unwrap_or("1").split(':');
+        let modifiers = mods.next().unwrap_or("1").parse::<u16>().unwrap_or(1);
+        let action = match mods.next() {
+            Some("3") => KeyEvent::Release,
+            Some("2" | "1") | None => KeyEvent::Press,
+            _ => return,
+        };
+        let mut key = |k| emit(action(k), self.reports_releases);
+        match byte {
+            b'A' => key(Key::UP),
+            b'B' => key(Key::DOWN),
+            b'C' => key(Key::RIGHT),
+            b'D' => key(Key::LEFT),
+            b'u' if game => {
+                let Ok(ascii) = code.parse::<u8>() else {
+                    return;
+                };
+                if ascii.eq_ignore_ascii_case(&b'c') && modifiers.saturating_sub(1) & 4 != 0 {
+                    key(Key(3));
+                } else {
+                    Key::ordinary(ascii).for_each(key);
+                }
+            }
+            _ => {}
         }
     }
 }
@@ -104,6 +162,7 @@ pub struct RepeatTiming {
 
 enum RepeatPhase {
     Pressed,
+    Chord,
     FirstRepeat,
     Repeating(Duration),
 }
@@ -125,7 +184,7 @@ impl RepeatTiming {
         }
         let gap = (now - self.last).clamp(Duration::from_millis(10), Duration::from_millis(500));
         self.phase = match self.phase {
-            RepeatPhase::Pressed => RepeatPhase::FirstRepeat,
+            RepeatPhase::Pressed | RepeatPhase::Chord => RepeatPhase::FirstRepeat,
             RepeatPhase::FirstRepeat => RepeatPhase::Repeating(gap),
             RepeatPhase::Repeating(rate) => RepeatPhase::Repeating((rate * 3 + gap) / 4),
         };
@@ -135,7 +194,7 @@ impl RepeatTiming {
     /// Allow a 20 ms margin for polling and delivery jitter.
     pub fn expired(&self, now: Duration) -> bool {
         let delay = match self.phase {
-            RepeatPhase::Pressed => Duration::from_millis(500),
+            RepeatPhase::Pressed | RepeatPhase::Chord => Duration::from_millis(500),
             RepeatPhase::FirstRepeat => Duration::from_millis(100),
             RepeatPhase::Repeating(rate) => rate,
         };
@@ -152,8 +211,10 @@ pub enum KeyEvent {
 /// Converts timed byte batches into a stream of key transitions.
 #[derive(Default)]
 pub struct Input {
+    game_controls: bool,
     decoder: Decoder,
-    held: Vec<(Key, RepeatTiming)>,
+    // None means the terminal reports the release itself.
+    held: Vec<(Key, Option<RepeatTiming>)>,
     events: VecDeque<KeyEvent>,
 }
 
@@ -161,25 +222,78 @@ impl Input {
     /// Includes reserved slots for future releases.
     pub const CAPACITY: usize = 64;
 
+    /// Allow explicit key reports and limit the duration of estimated taps.
+    pub(crate) fn use_game_controls(&mut self) {
+        self.game_controls = true;
+    }
+
     /// Process new input and expire old presses, including when bytes is empty.
     /// An expired key must be released before a new press can be delivered.
     pub fn feed(&mut self, bytes: &[u8], now: Duration) {
+        self.expire(now);
+        self.decoder
+            .decode(bytes, now, self.game_controls, |event, reported| {
+                let key = match event {
+                    KeyEvent::Release(key) => {
+                        if let Some(i) = self.held.iter().position(|(k, _)| *k == key) {
+                            self.held.remove(i);
+                            self.events.push_back(event);
+                        }
+                        return;
+                    }
+                    KeyEvent::Press(key) => key,
+                };
+                if let Some((_, timing)) = self.held.iter_mut().find(|(k, _)| *k == key) {
+                    if let Some(timing) = timing {
+                        timing.repeat(now);
+                    }
+                } else if self.events.len() + self.held.len() + 2 <= Self::CAPACITY {
+                    if self.game_controls
+                        && !reported
+                        && matches!(key, Key::LEFT | Key::RIGHT)
+                        && let Some((_, Some(timing))) =
+                            self.held.iter_mut().find(|(k, _)| *k == Key::STRAFE)
+                        && !matches!(timing.phase, RepeatPhase::Chord)
+                    {
+                        // Give the arrow its own initial keyboard repeat delay,
+                        // even if X had already been repeating at full speed.
+                        timing.phase = RepeatPhase::Chord;
+                        timing.last = now;
+                    }
+                    // Each accepted press consumes a queue entry and reserves one
+                    // for its release. Ignore excess new keys, never a release.
+                    self.held
+                        .push((key, (!reported).then(|| RepeatTiming::press(now))));
+                    self.events.push_back(event);
+                }
+            });
+    }
+
+    fn expire(&mut self, now: Duration) {
+        let expired = |timing: &RepeatTiming| {
+            timing.expired(now)
+                || (self.game_controls
+                    && now.saturating_sub(timing.last) >= Duration::from_millis(90))
+        };
+        // A terminal often repeats only the last key of a chord. Preserve
+        // X while its arrow repeats, even if no more X bytes arrive.
+        let strafing = self.game_controls
+            && self.held.iter().any(|(key, timing)| {
+                matches!(*key, Key::LEFT | Key::RIGHT)
+                    && timing.as_ref().is_some_and(|t| !expired(t))
+            });
         self.held.retain(|(key, timing)| {
-            if timing.expired(now) {
+            let Some(timing) = timing else { return true };
+            let released = if *key == Key::STRAFE {
+                !strafing && timing.expired(now)
+            } else {
+                expired(timing)
+            };
+            if released {
                 self.events.push_back(KeyEvent::Release(*key));
                 false
             } else {
                 true
-            }
-        });
-        self.decoder.feed(bytes, now, |key| {
-            if let Some((_, timing)) = self.held.iter_mut().find(|(k, _)| *k == key) {
-                timing.repeat(now);
-            } else if self.events.len() + self.held.len() + 2 <= Self::CAPACITY {
-                // Each accepted press consumes a queue entry and reserves one
-                // for its release. Ignore excess new keys, never a release.
-                self.held.push((key, RepeatTiming::press(now)));
-                self.events.push_back(KeyEvent::Press(key));
             }
         });
     }
@@ -368,5 +482,81 @@ mod tests {
             assert_eq!(input.next_event(), Some(KeyEvent::Release(Key(b'B'))));
         }
         assert_eq!(input.next_event(), None);
+    }
+
+    #[test]
+    fn strafe_survives_the_keyboard_delay_before_an_arrow_repeats() {
+        let mut input = Input::default();
+        input.use_game_controls();
+        for t in [0, 400, 440, 480] {
+            input.feed(b"x", ms(t));
+        }
+        input.feed(b"\x1b[D", ms(500));
+        input.feed(b"", ms(600));
+        input.feed(b"\x1b[D", ms(990));
+        input.feed(b"\x1b[D", ms(1030));
+        assert!(!input.events.contains(&KeyEvent::Release(Key::STRAFE)));
+        input.feed(b"", ms(1130));
+        assert!(input.events.contains(&KeyEvent::Release(Key::STRAFE)));
+    }
+
+    #[test]
+    fn reported_chords_hold_until_release_and_ignore_os_repeats() {
+        let mut input = Input::default();
+        input.use_game_controls();
+        input.feed(b"\x1b[?", ms(0));
+        input.feed(b"11u\x1b[120u\x1b[D\x1b[122;1:1u", ms(1));
+        for k in [Key::STRAFE, Key(b'X'), Key::LEFT, Key::FIRE, Key(b'Z')] {
+            assert_eq!(input.next_event(), Some(KeyEvent::Press(k)));
+        }
+        input.feed(b"\x1b[1;1:2D", ms(900));
+        input.feed(b"\x1b[122;1:2u", ms(1950));
+        assert_eq!(input.next_event(), None);
+        input.feed(b"\x1b[120;1:3u\x1b[1;1:", ms(2000));
+        input.feed(b"3D\x1b[122;1:3u", ms(2010));
+        for k in [Key::STRAFE, Key(b'X'), Key::LEFT, Key::FIRE, Key(b'Z')] {
+            assert_eq!(input.next_event(), Some(KeyEvent::Release(k)));
+        }
+        assert_eq!(input.next_event(), None);
+    }
+
+    #[test]
+    fn reported_fallback_preserves_presses_and_rejects_spurious_releases() {
+        let mut input = Input::default();
+        input.use_game_controls();
+        // Partial support must not leave a key held indefinitely.
+        input.feed(b"\x1b[?3u\x1b[49u\x1b[1;1:3C", ms(0));
+        input.feed(b"", ms(100));
+        assert_eq!(input.next_event(), Some(KeyEvent::Press(Key(b'1'))));
+        assert_eq!(input.next_event(), Some(KeyEvent::Release(Key(b'1'))));
+        assert_eq!(input.next_event(), None);
+
+        input.feed(
+            b"\x1b[?11u\x1b[13u\x1b[13;1:3u\x1b[32u\x1b[32;1:3u",
+            ms(200),
+        );
+        input.feed(b"\x1b[55u\x1b[55;1:3u\x1b[27u\x1b[27;1:3u", ms(220));
+        for codes in [
+            &[Key::ENTER, Key(b'\n')][..],
+            &[Key::USE, Key(b' ')],
+            &[Key(b'7')],
+            &[Key::ESCAPE],
+        ] {
+            for action in [KeyEvent::Press as fn(Key) -> _, KeyEvent::Release] {
+                for &key in codes {
+                    assert_eq!(input.next_event(), Some(action(key)));
+                }
+            }
+        }
+        input.feed(
+            b"\x1b[0000000000000000000000000000000099u\x1b[57350u",
+            ms(250),
+        );
+        assert_eq!(input.next_event(), None);
+        // Pasted literal bytes must still expire when reports are enabled.
+        input.feed(b"w", ms(300));
+        input.feed(b"", ms(400));
+        assert_eq!(input.next_event(), Some(KeyEvent::Press(Key(b'W'))));
+        assert_eq!(input.next_event(), Some(KeyEvent::Release(Key(b'W'))));
     }
 }
