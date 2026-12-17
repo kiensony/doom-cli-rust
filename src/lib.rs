@@ -1,3 +1,4 @@
 //! Terminal rendering and input for doom-cli-rust.
 
+pub mod frame;
 pub mod layout;

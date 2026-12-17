@@ -1,6 +1,6 @@
 # Rust port checklist
 
-**Next task** — Validate an indexed frame before sampling it.
+**Next task** — Sample a grid using nearest-neighbor scaling.
 The first visible milestone is a synthetic color pattern rendered in a terminal.
 It needs no engine or game data.
 
@@ -20,7 +20,7 @@ and review the diff. Check the box with the change and make
 ## 2. Render a frame in memory
 
 - [x] Implement [`layout::frame_size`](HOW_TO_IMPLEMENT_FUNCTION.md#define-the-function). Test all four charsets at 80 columns, 81-column rounding, widths below 3 and overflow.
-- [ ] Validate an indexed frame. Accept 320 × 200 indices with a 256-entry palette and reject a short buffer before reading any pixels.
+- [x] Validate an indexed frame. Accept 320 × 200 indices with a 256-entry palette and reject a short buffer before reading any pixels.
 - [ ] Implement nearest-neighbor sampling. Scale a 4 × 4 test grid to 2 × 2 and verify row-major source indices `[0, 2, 8, 10]`.
 - [ ] Resolve palette indices to RGB. Change one palette entry between frames and verify only the corresponding pixels change.
 - [ ] Encode a true-color half block. Verify a red upper sample and blue lower sample produce red foreground, blue background and `▀`.
