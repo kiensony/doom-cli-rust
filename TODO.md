@@ -61,7 +61,8 @@ and review the diff. Check the box with the change and make
 - [x] Decide how the engine supplies frames, palette updates and timing, and how it receives key events. Record ownership and error handling in [CODEBASE.md](CODEBASE.md).
 - [x] Exercise the interface with a fake engine that changes palettes, receives input and exits cleanly.
 - [x] Connect a standalone test engine with synthetic data. Verify startup, frame updates, input and shutdown without game files.
-- [ ] Run single-frame, interactive and external engine modes from the CLI.
+- [x] Parse single-frame, interactive and external engine modes and a frame count.
+- [ ] Run the frontend from the CLI and verify the live path in a pseudoterminal.
 - [ ] Test a local terminal and an SSH session. Record supported modes, font requirements and known limitations in [README.md](README.md).
 - [ ] Publish the verified build, run and troubleshooting commands in the README and refresh [HANDOFF.md](HANDOFF.md).
 

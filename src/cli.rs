@@ -2,19 +2,32 @@
 
 use std::collections::HashSet;
 use std::ffi::OsString;
+use std::num::NonZeroU32;
 use std::time::Duration;
 
 use crate::layout::Charset;
 use crate::render::{ColorMode, DisplayOptions, RenderError};
 
+#[derive(Debug, Default, PartialEq, Eq)]
+pub enum Mode {
+    #[default]
+    Demo,
+    Live,
+    Engine(OsString),
+    Help,
+}
+
 #[derive(Debug, Default)]
 pub struct Cli {
+    pub mode: Mode,
+    pub frames: Option<NonZeroU32>,
     pub display: DisplayOptions,
     pub engine_args: Vec<OsString>,
 }
 
 #[derive(Debug)]
 pub enum ParseError {
+    ConflictingModes,
     Missing(String),
     Invalid(String, OsString),
     Unsupported(String),
@@ -24,6 +37,7 @@ pub enum ParseError {
 impl std::fmt::Display for ParseError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Self::ConflictingModes => f.write_str("choose one of --demo, --live or --engine"),
             Self::Missing(name) => write!(f, "{name} needs a value"),
             Self::Invalid(name, value) => write!(f, "invalid value {value:?} for {name}"),
             Self::Unsupported(name) => write!(f, "{name} is unsupported"),
@@ -39,17 +53,44 @@ impl Cli {
     /// and everything after a double dash, including non-UTF-8 file names.
     pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Self, ParseError> {
         let mut cli = Self::default();
+        let mut selected = false;
         let mut seen = HashSet::new();
         let mut args = args.into_iter();
         while let Some(arg) = args.next() {
             let name = arg.to_str().unwrap_or_default().to_ascii_lowercase();
             match name.as_str() {
+                "-h" | "--help" => {
+                    return Ok(Self {
+                        mode: Mode::Help,
+                        ..Self::default()
+                    });
+                }
+                "--demo" | "--live" | "--engine" => {
+                    if selected {
+                        return Err(ParseError::ConflictingModes);
+                    }
+                    selected = true;
+                    cli.mode = match name.as_str() {
+                        "--demo" => Mode::Demo,
+                        "--live" => Mode::Live,
+                        _ => {
+                            let path = args
+                                .next()
+                                .filter(|p| {
+                                    !p.is_empty() && !p.as_encoded_bytes().starts_with(b"-")
+                                })
+                                .ok_or_else(|| ParseError::Missing(name.clone()))?;
+                            Mode::Engine(path)
+                        }
+                    };
+                    continue;
+                }
                 "--" => {
                     cli.engine_args.extend(args);
                     break;
                 }
                 "-filter" | "-noise-strength" => return Err(ParseError::Unsupported(name)),
-                "-columns" | "-charset" | "-color" | "-noise" | "-noise-speed" => {}
+                "-columns" | "-charset" | "-color" | "-noise" | "-noise-speed" | "--frames" => {}
                 _ => {
                     cli.engine_args.push(arg);
                     continue;
@@ -65,6 +106,7 @@ impl Cli {
             let invalid = || ParseError::Invalid(name.clone(), value.clone());
             let text = value.to_str().ok_or_else(invalid)?;
             match (name.as_str(), text) {
+                ("--frames", n) => cli.frames = Some(n.parse().map_err(|_| invalid())?),
                 ("-columns", n) => cli.display.columns = n.parse().map_err(|_| invalid())?,
                 ("-charset", "space") => cli.display.charset = Charset::Space,
                 ("-charset", "half") => cli.display.charset = Charset::Half,
@@ -206,5 +248,42 @@ mod tests {
                 "100".into()
             ]
         );
+    }
+
+    #[test]
+    fn command_selects_live_or_an_engine_and_can_limit_frame_count() {
+        assert_eq!(parse(&[]).unwrap().mode, Mode::Demo);
+        assert_eq!(parse(&["--help"]).unwrap().mode, Mode::Help);
+        assert_eq!(parse(&["--live"]).unwrap().mode, Mode::Live);
+        let cli = parse(&[
+            "--engine",
+            "path with spaces",
+            "-iwad",
+            "data",
+            "--frames",
+            "3",
+            "--",
+            "--live",
+        ])
+        .unwrap();
+        assert_eq!(cli.mode, Mode::Engine("path with spaces".into()));
+        assert_eq!(cli.frames.unwrap().get(), 3);
+        assert_eq!(cli.engine_args, ["-iwad", "data", "--live"]);
+    }
+
+    #[test]
+    fn command_rejects_conflicting_or_incomplete_requests() {
+        for args in [
+            vec!["--engine"],
+            vec!["--engine", ""],
+            vec!["--engine", "prog", "--live"],
+            vec!["--live", "--demo"],
+            vec!["--demo", "--engine", "prog"],
+            vec!["--frames", "0"],
+            vec!["--frames", "-3"],
+            vec!["--frames"],
+        ] {
+            assert!(parse(&args).is_err(), "{args:?}");
+        }
     }
 }
