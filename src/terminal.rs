@@ -115,6 +115,12 @@ impl<W: io::Write> Drop for Session<'_, W> {
     }
 }
 
+/// Send a complete standalone frame, propagating write and flush errors.
+pub fn write_frame(output: &mut impl io::Write, bytes: &[u8]) -> io::Result<()> {
+    output.write_all(bytes)?;
+    output.flush()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -224,5 +230,24 @@ mod tests {
         }
         assert_restored(&pair.user, &before);
         assert!(out.0.ends_with(b"\x1b[?2026l\x1b[0m\x1b[?25h\x1b[?1049l"));
+    }
+
+    #[test]
+    fn write_frame_retries_short_writes_and_reports_flush_errors() {
+        struct ShortWriter(Vec<u8>);
+        impl io::Write for ShortWriter {
+            fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+                self.0.write(&buf[..buf.len().min(2)])
+            }
+
+            fn flush(&mut self) -> io::Result<()> {
+                Err(io::ErrorKind::BrokenPipe.into())
+            }
+        }
+        let mut writer = ShortWriter(Vec::new());
+        let bytes = "a▀b\n".as_bytes();
+        let result = write_frame(&mut writer, bytes);
+        assert_eq!(writer.0, bytes);
+        assert_eq!(result.unwrap_err().kind(), io::ErrorKind::BrokenPipe);
     }
 }
