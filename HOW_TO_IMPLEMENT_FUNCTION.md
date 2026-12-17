@@ -158,7 +158,7 @@ next function. Record any deliberate compatibility change in [CODEBASE.md](CODEB
 Use the exact paths you changed. For the example, both Rust files belong to
 the function. Use `git add -p -- src/lib.rs` in place of staging the entire
 tracked file if it also contains unrelated edits. Stage relevant documentation
-hunks separately with `git add -p -- HANDOFF.md CODEBASE.md` if needed.
+hunks separately with `git add -p -- TODO.md HANDOFF.md CODEBASE.md` if needed.
 
 ```sh
 git add -- src/lib.rs src/layout.rs

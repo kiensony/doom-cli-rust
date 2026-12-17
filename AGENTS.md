@@ -12,8 +12,8 @@ controlled clock. Keep the engine interface separate.
    when the upstream README and implementation disagree. Record intentional
    differences in a test and the compatibility notes.
 3. Use [TECHSTACK.md](TECHSTACK.md) for setup and
-   [CODING_CONVENTION.md](CODING_CONVENTION.md) for implementation. Treat the
-   proposed module map as a plan. Check which files exist before editing.
+   [CODING_CONVENTION.md](CODING_CONVENTION.md) for implementation. Check
+   the module map against the current source before editing.
 
 ## Finish one function at a time
 

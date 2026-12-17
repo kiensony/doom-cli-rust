@@ -44,6 +44,13 @@ controls. Only run trusted programs with `--engine`. A custom engine must
 implement the [DCR1 protocol](CODEBASE.md#standalone-engine-protocol).
 Arguments following `--` pass straight through to that executable.
 
+For a quick check without an interactive terminal, this prints two complete
+frames. Expect 52 lines at the default width.
+
+```sh
+target/debug/doom-cli-rust --engine target/debug/synthetic-engine -charset half --frames 2 | wc -l
+```
+
 ## Display options
 
 | Option | Supported settings | Default |
@@ -77,6 +84,9 @@ always skip it.
   Network latency and font rendering still depend on the client.
 - **Input delay** — Terminal input provides key presses. Releases are estimated
   from repeat timing. See the [timing rules](CODEBASE.md#input-path).
+- **Engine errors** — Start with the bundled test engine. A custom program
+  must reply within two seconds per tick and send diagnostics to stderr.
+  Plain text on stdout breaks the frame protocol.
 
 ## Build and check
 
@@ -86,7 +96,8 @@ From the repository root, use stable Rust with rustfmt and Clippy.
 cargo build --locked
 cargo fmt --all -- --check
 cargo clippy --locked --all-targets -- -D warnings
-cargo test --locked
+cargo test --locked --all-targets
+cargo test --locked --doc
 ```
 
 Run `cargo test --locked --lib frame_size` to check the [sample dimensions](CODEBASE.md#frame-path)
@@ -96,9 +107,10 @@ Run `git -c core.hooksPath=.githooks hook run pre-commit` for the full
 
 ## Start here
 
-See the [project checklist](TODO.md) for completed work and optional experiments.
+See the [project checklist](TODO.md) for completed work and the
+[measurements](TECHSTACK.md#measure-a-frame) for rendering costs.
 
-1. Read the [handoff](HANDOFF.md) for the next task and its acceptance criteria.
+1. Read the [handoff](HANDOFF.md) for the verified state and remaining limits.
 2. Check the [toolchain and setup](TECHSTACK.md).
 3. Follow the [function and local commit walkthrough](HOW_TO_IMPLEMENT_FUNCTION.md)
    to implement and commit one function at a time.

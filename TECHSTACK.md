@@ -53,7 +53,7 @@ module description.
 ```
 
 Add `/target/` to the root `.gitignore`. Preserve any existing entries. Generate
-and track `Cargo.lock` because the package will ship a command-line application.
+and track `Cargo.lock` because the package ships a command-line application.
 
 ```sh
 cargo generate-lockfile

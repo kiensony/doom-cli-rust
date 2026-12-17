@@ -1,7 +1,7 @@
-# Handoff · 2026-12-17 21:21 ICT
+# Handoff · 2026-12-17 22:15 ICT
 
-This is a setup snapshot. Recheck the branch, working tree and commit history
-before acting on it.
+This snapshot covers local branch `main` through implementation commit
+`f5e52a4`. Check the current state before starting new work.
 
 ```sh
 git status --short --branch
@@ -11,37 +11,40 @@ git log -3 --oneline
 
 ## Current state
 
-- The initial guides landed in `420c1c2`. The setup commit on `main` adds
-  the [project checklist](TODO.md), Cargo scaffold and guide updates.
-  Keep local `.agents/skills/` out of project commits.
-- `doom-cli-rust` is a Rust 2024 library with an empty [crate root](src/lib.rs),
-  a generated lockfile and no dependencies. There is no executable yet.
-- Debug and release builds, rustfmt, Clippy with warnings denied, Cargo tests
-  and documentation generation passed. The empty library has zero tests.
-  The earlier five layout tests ran only in a temporary repository.
+All 39 items in the [checklist](TODO.md) are complete. The Rust frontend
+runs a synthetic chart in-process or launches the standalone test engine.
+The [README](README.md#run-on-linux) has launch commands and controls.
+The repository contains no game engine or game data.
+
+The commits are local. Nothing was pushed. The existing `.agents/` directory
+is untracked and contains local skills. Keep it separate from project commits.
+The [pre-commit checks](HOW_TO_IMPLEMENT_FUNCTION.md#verify-the-function)
+are opt-in. No Git hook configuration change is required.
+
+## Verification
+
+- Formatting, Clippy with warnings denied, doc tests and rustdoc passed.
+  All 84 tests passed in debug and release builds. A clean export
+  also built and passed the tests offline using cached dependencies.
+- The demo and standalone engine emitted identical bytes for 108 display
+  configurations, four frames each. All 36 incompatible configurations
+  failed before emitting any frame. See [rendering measurements](TECHSTACK.md#measure-a-frame).
+- Local terminal and isolated OpenSSH sessions exercised input, palette
+  changes and shell recovery. Pseudoterminal checks covered resize, Ctrl+C,
+  SIGINT, SIGHUP, SIGTERM and child failure. The SSH test used a private
+  local server over standard I/O. Remote latency and client fonts remain
+  environment dependent.
 
 ## Next session
 
-1. Check that the [scaffold commit](HOW_TO_IMPLEMENT_FUNCTION.md#save-the-cargo-scaffold-once)
-   is separate from the first function.
-2. Implement [`layout::frame_size`](HOW_TO_IMPLEMENT_FUNCTION.md#define-the-function).
-   Verify the four sample grids, rounding, too-small widths and overflow.
-   Run the [full checks](HOW_TO_IMPLEMENT_FUNCTION.md#verify-the-function)
-   and give the user the exact paths and local commit command.
-3. Continue with frame validation, sampling and palette lookup in the
-   [rendering checklist](TODO.md#2-render-a-frame-in-memory).
-
-The terminal library and engine integration are still open decisions. Neither
-is needed for the first function.
+No checklist tasks or blockers remain. For a future frame source, start
+with the [engine interface](CODEBASE.md#engine-interface). A separate
+executable must speak DCR1. Keep the synthetic engine as the test fixture
+and compare its output with the [CLI tests](tests/cli.rs). Follow the
+[local commit guide](HOW_TO_IMPLEMENT_FUNCTION.md) for each new function.
 
 ## Suggested skills
 
-Use `test-driven-development` for the first function, `domain-cli` for command
-and terminal behavior, and `verification-before-completion` before reporting
-results. The repository guides stand on their own if local skills are absent.
-
-## Update at the next handoff
-
-Replace the snapshot with the time, branch, last verified commit, outstanding
-edits, checks and results, blockers and next function. Label unstaged work
-explicitly. Keep detailed implementation notes in [CODEBASE.md](CODEBASE.md).
+Use `test-driven-development` for behavior changes, `domain-cli` for the
+terminal interface and `verification-before-completion` for the final checks.
+The project builds without local skills.

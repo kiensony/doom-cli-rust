@@ -16,7 +16,7 @@ paths below are relative to its `doomgeneric/` directory. The
 | [`parse_cli_options`][options] and [`M_CheckParmWithArgs`][args] | `src/cli.rs` | Parse display flags and retain engine arguments such as `-iwad` |
 | [`DG_Init`][init] | `src/layout.rs` | Convert character columns and charset to sample dimensions |
 | [`I_FinishUpdate`, `I_SetPalette`][video] and [`DG_DrawFrame`][frame] | `src/frame.rs` | Borrow indices and palette, scale and resolve RGB values |
-| [`color_8bit`, `output_colors`][color] and [`init_noise`][noise] | `src/color.rs` | Quantize color and apply optional noise |
+| [`color_8bit`, `output_colors`][color] and [`init_noise`][noise] | `src/color.rs`, `src/render.rs` | Quantize color and apply optional noise |
 | [`draw_space`, `draw_half`, `draw_quadrant`, `draw_sextant`][draw] | `src/render.rs` | Select glyphs, foreground and background, then encode rows |
 | [`setup_io`][options], [`DG_SetWindowTitle`][loop] | `src/terminal.rs` | Own terminal modes, cursor state, writes and cleanup |
 | [`doomcli_read_input`, `simulate_release_events`][input] and [`DG_GetKey`][loop] | `src/input.rs` | Decode bytes incrementally and queue ordered press/release events |
@@ -128,13 +128,18 @@ frame. Library callers can use `ProcessEngine::close` to check it explicitly.
 | Invalid input | C uses `atoi` and aborts on some bad options | Validate before touching the terminal. Require 3–1024 columns to bound memory and a positive noise interval in milliseconds |
 | Forwarding | C scans a shared argument list | Use the first occurrence of each display flag. Preserve other arguments in order. After `--`, forward even display flags verbatim |
 
-## Suggested build order
+## Where to test changes
 
-Start with layout, then test palette lookup and sampling on synthetic frames.
-Render a two-color half block into memory before adding terminal I/O. Add
-the other charsets, color modes and input handling incrementally. Exercise
-cleanup in a real terminal before connecting an engine. See [HANDOFF.md](HANDOFF.md)
-for the current task.
+| Behavior | Test location |
+| --- | --- |
+| Sampling, colors, glyphs and time-dependent input | Unit tests in each [library module](src/lib.rs) |
+| Display options, fixed frame counts and diagnostics | [CLI tests](tests/cli.rs) |
+| Frames, palette updates and input across processes | [Engine tests](tests/engine_process.rs) |
+| Raw input, resizing, failure and shell recovery | [Live terminal tests](tests/live.rs) |
+
+The [standalone binary](src/bin/synthetic-engine.rs) and the in-process
+demo use the same [synthetic chart](src/demo.rs). Run the
+[full checks](HOW_TO_IMPLEMENT_FUNCTION.md#verify-the-function) after a change.
 
 [source]: https://github.com/ludocode/doom-cli/tree/018e1edf67a093f8ac48e57591eb934e9bc01b26/doomgeneric
 [make]: https://github.com/ludocode/doom-cli/blob/018e1edf67a093f8ac48e57591eb934e9bc01b26/doomgeneric/Makefile.cli

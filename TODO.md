@@ -1,16 +1,17 @@
 # Rust port checklist
 
-**Current status** — The synthetic frontend runs locally and over SSH.
-See [Run on Linux](README.md#run-on-linux) for commands.
+**Complete** — All 39 items are checked off, including the optional experiments.
+See [Run on Linux](README.md#run-on-linux)
+for commands and the [handoff](HANDOFF.md) for verification details.
 
-Work down the list in order. Function names are suggestions. For each function,
-add a failing test, implement it, run the [checks](HOW_TO_IMPLEMENT_FUNCTION.md#verify-the-function)
+For each new function, add a failing test, implement the behavior, run the
+[checks](HOW_TO_IMPLEMENT_FUNCTION.md#verify-the-function)
 and review the diff. Check the box with the change and make
 [one local commit per finished function](HOW_TO_IMPLEMENT_FUNCTION.md#commit-just-this-function).
 
 ## 1. Set up the project
 
-- [x] Map the original frontend to [proposed Rust modules](CODEBASE.md) and document differences between the C code and its README.
+- [x] Map the original frontend to [Rust modules](CODEBASE.md) and document differences between the C code and its README.
 - [x] Verify the development workflow in a temporary repository and commit the seven guides locally (`420c1c2`).
 - [x] Initialize `doom-cli-rust` with Cargo, remove the sample code, ignore `/target/` and generate `Cargo.lock`. Confirm the empty library passes formatting, Clippy and tests.
 - [x] Update the README with the build status and verification commands.
@@ -63,7 +64,7 @@ and review the diff. Check the box with the change and make
 - [x] Parse single-frame, interactive and external engine modes and a frame count.
 - [x] Run the frontend from the CLI and verify the live path in a pseudoterminal.
 - [x] Test a local terminal and an SSH session. Record supported modes, font requirements and known limitations in [README.md](README.md).
-- [ ] Publish the verified build, run and troubleshooting commands in the README and refresh [HANDOFF.md](HANDOFF.md).
+- [x] Publish the verified build, run and troubleshooting commands in the [README](README.md) and refresh [HANDOFF.md](HANDOFF.md).
 
 ## Optional improvements
 
