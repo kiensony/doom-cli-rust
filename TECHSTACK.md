@@ -5,7 +5,7 @@
 | Area | Choice | Reason |
 | --- | --- | --- |
 | Language | Stable Rust, edition 2024 | Use the stable compiler and standard tooling |
-| Package | One Cargo package named `doom-cli-rust` | Share the library between the frontend, color-bar example and test engine |
+| Package | One Cargo package named `doom-cli-rust` | Share the library between the frontend, game, examples and test engine |
 | First platform | Linux with a UTF-8 ANSI terminal | Exercise the POSIX input and output behavior of the [original frontend](CODEBASE.md) |
 | Core | Standard library, synchronous loop | Keep frame, input and timing behavior deterministic |
 | Output | Reusable `Vec<u8>` and `std::io::Write` | Compare exact bytes in tests and write buffered frames to locked stdout |
@@ -71,8 +71,19 @@ Use `cargo run -- …` only after adding a binary target.
 
 The [engine interface](CODEBASE.md#engine-interface) accepts an in-process Rust
 implementation or a standalone DCR1 process over pipes. The frontend uses
-`rustix` polling for bounded pipe operations. Only synthetic data is required
-to build and run the included programs.
+`rustix` polling for bounded pipe operations. [Relay Zero](CODEBASE.md#relay-zero)
+uses a fixed-step simulation and a software raycaster written with the Rust
+standard library. The station, graphics and palette are defined in source.
+No extra build tools or game files are needed.
+
+For interactive play, run `cargo run --release --locked -- --play`.
+To exercise the standalone game process with the same renderer, run
+the following commands from the repository root.
+
+```sh
+cargo build --release --locked --bins
+target/release/doom-cli-rust --engine target/release/game-engine --frames 1
+```
 
 ## Measure a frame
 

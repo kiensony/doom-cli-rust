@@ -79,6 +79,21 @@ release. If two slots are unavailable the queue ignores the incoming press.
 Repeats of held keys still refresh their timers. The consumer removes events
 in arrival order.
 
+Interactive `--play` calls [`Frontend::use_game_controls`](src/engine.rs).
+On a classic terminal the decoder caps each tap at 90 ms for fine aiming.
+X gets the normal initial delay while the first arrow starts repeating.
+It stays active while Left or Right repeats. A and D provide direct strafing
+when a terminal only repeats the last key pressed.
+
+The [terminal session](src/terminal.rs) also requests the
+[Kitty keyboard protocol](https://sw.kovidgoyal.net/kitty/keyboard-protocol/)
+inside the alternate screen. It pushes flags 11 and asks which flags are
+active. When the reply enables both event types and all-key reporting,
+the [decoder](src/input.rs) keeps reported presses active until release.
+Literal bytes still use timers. The session pops the settings before
+leaving the alternate screen. The chart and external engines retain the
+original timing profile.
+
 ## Engine interface
 
 [`Engine::tick`](src/engine.rs) receives elapsed time since startup and a
@@ -92,9 +107,47 @@ An engine returns `Ok(None)` to quit. Input, output and engine errors return
 to the session owner for cleanup. Tests drive this interface with explicit
 elapsed times and synthetic pixels, without sleeping.
 
+The live loop calls [`Frontend::poll_input`](src/engine.rs) between
+redraws. Its iterator gives an engine the option to handle each transition
+at the time the frontend reads it. The default `Engine::poll_input` leaves
+all events queued for `tick`. Relay Zero consumes them immediately and can
+request a clean exit by returning `false`. This separates movement timing
+from the 35 Hz display schedule.
+
+### Relay Zero
+
+[`Game::default()`](src/game.rs) creates one independent session of the
+[built-in game](README.md#controls). The CLI drives it with `--play`.
+The [standalone game](src/bin/game-engine.rs) exposes the same engine over
+DCR1. Neither path loads external assets or WADs.
+
+| Module | Responsibility |
+| --- | --- |
+| [Game](src/game.rs) | Advance movement, consume controls, collect items, activate switches and handle menus, victory and defeat |
+| [Map](src/game/map.rs) | Define the station and share wall intersections between the camera, weapons, interaction and drone sightlines |
+| [Combat](src/game/combat.rs) | Resolve seven weapons, cooldowns, sentry bolts, hunter movement and damage |
+| [View](src/game/view.rs) | Cast one ray per column, draw the floor and ceiling and keep the indexed frame, palette and depth buffer |
+| [Actors](src/game/view/actors.rs) and [weapons](src/game/view/weapon.rs) | Draw sprites in depth order, weapon models, recoil, muzzle flashes and the reticle |
+| [HUD](src/game/view/hud.rs) and [lettering](src/game/view/text.rs) | Draw status, prompts, the station map, menu and result screens |
+
+Each poll or tick advances the previous held keys in 10 ms steps, then applies
+the new events in order. A movement key pressed and released between
+frames counts for one step. Catch-up is limited to two seconds after a stall.
+The menu, map, help and result screens freeze the simulation. Use the
+action codes `FIRE`, `STRAFE`, `USE` and `ENTER` for engine-level input.
+Their extra text events from the terminal have no action. Weapon slots are
+ASCII digits. A switch or door must be the first solid face within 1.35
+tiles of the crosshair.
+
+Run `cargo test --locked --lib terminal_keys_can_complete` to replay a full
+run. The test supplies timed terminal bytes from spawn through both relays
+and the exit, then checks restart. It never edits the level or teleports
+the player.
+
 ### Standalone engine protocol
 
-The [synthetic engine](src/bin/synthetic-engine.rs) uses
+The [synthetic engine](src/bin/synthetic-engine.rs) and
+[game engine](src/bin/game-engine.rs) use
 [`serve`](src/engine/process.rs) to exchange binary messages over standard
 input and output. Reserve stderr for diagnostics. The frontend sends one
 request per tick and waits for exactly one response.
@@ -127,6 +180,7 @@ frame. Library callers can use `ProcessEngine::close` to check it explicitly.
 | Noise | The C frontend cycles texture data, with a 75 ms default interval | Generate repeatable per-sample noise from elapsed time. Keep grays neutral and bypass noise for true color. Reject `-noise-strength` and accept the Rust extension `--noise-strength` from 0 to 100 |
 | Invalid input | C uses `atoi` and aborts on some bad options | Validate before touching the terminal. Require 3–1024 columns to bound memory and a positive noise interval in milliseconds |
 | Forwarding | C scans a shared argument list | Use the first occurrence of each display flag. Preserve other arguments in order. After `--`, forward even display flags verbatim |
+| Game controls | The [C input path][input] estimates releases | Keep inferred releases by default. Only interactive `--play` requests release reports and shortens taps |
 
 ## Where to test changes
 
@@ -135,6 +189,7 @@ frame. Library callers can use `ProcessEngine::close` to check it explicitly.
 | Sampling, colors, glyphs and time-dependent input | Unit tests in each [library module](src/lib.rs) |
 | Display options, fixed frame counts and diagnostics | [CLI tests](tests/cli.rs) |
 | Frames, palette updates and input across processes | [Engine tests](tests/engine_process.rs) |
+| Relay Zero startup, finite output and parity across engine modes | [Play tests](tests/play.rs) and [game process tests](tests/game_process.rs) |
 | Raw input, resizing, failure and shell recovery | [Live terminal tests](tests/live.rs) |
 
 The [standalone binary](src/bin/synthetic-engine.rs) and the in-process
