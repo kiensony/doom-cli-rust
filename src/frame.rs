@@ -105,6 +105,15 @@ impl<'a> IndexedFrame<'a> {
         }))
     }
 }
+impl IndexedFrame<'_> {
+    /// Resolve each scaled index through this frame's palette. Invalid target
+    /// dimensions produce the same errors as [Self::nearest_indices].
+    pub fn samples(&self, target: FrameSize) -> Result<impl Iterator<Item = Rgb> + '_, FrameError> {
+        Ok(self
+            .nearest_indices(target)?
+            .map(|index| self.palette[usize::from(index)]))
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -199,5 +208,26 @@ mod tests {
             }),
             Err(FrameError::Overflow)
         ));
+    }
+
+    #[test]
+    fn palette_change_only_recolors_the_affected_indices() {
+        let indices = [255, 1, 1, 0];
+        let mut palette = PALETTE;
+        let red = Rgb(255, 0, 0);
+        let green = Rgb(0, 255, 0);
+        let blue = Rgb(0, 0, 255);
+        palette[255] = red;
+        palette[1] = green;
+        let render = |colors: &Palette| {
+            IndexedFrame::new(SMALL, 2, &indices, colors)
+                .unwrap()
+                .samples(SMALL)
+                .unwrap()
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(render(&palette), [red, green, green, Rgb(0, 0, 0)]);
+        palette[1] = blue;
+        assert_eq!(render(&palette), [red, blue, blue, Rgb(0, 0, 0)]);
     }
 }
