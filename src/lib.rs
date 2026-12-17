@@ -4,3 +4,4 @@ pub mod cli;
 pub mod frame;
 pub mod layout;
 pub mod render;
+pub mod terminal;

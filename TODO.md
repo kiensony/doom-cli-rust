@@ -1,6 +1,6 @@
 # Rust port checklist
 
-**Next task** — Verify nonblocking terminal reads and restoration.
+**Next task** — Restore terminal state after normal exit, errors and interruption.
 The first visible milestone is a synthetic color pattern rendered in a terminal.
 It needs no engine or game data.
 
@@ -32,7 +32,7 @@ and review the diff. Check the box with the change and make
 ## 3. Display a synthetic frame
 
 - [x] Parse the [display options](CODEBASE.md#compatibility-decisions). Cover defaults, missing values, invalid combinations and preserved engine arguments.
-- [ ] Choose a terminal backend and document it in [TECHSTACK.md](TECHSTACK.md). Verify nonblocking reads and restoration of the original settings.
+- [x] Choose a terminal backend and document it in [TECHSTACK.md](TECHSTACK.md). Verify nonblocking reads and restoration of the original settings.
 - [ ] Implement session cleanup. Confirm colors, cursor visibility, echo and input mode recover on normal exit, write failure and Ctrl+C.
 - [ ] Write buffered frames to stdout. Test short writes with a fake writer and keep diagnostics on stderr.
 - [ ] Add a runnable synthetic color-bar example. Document its command and verify the pattern and shell recovery in a real terminal.

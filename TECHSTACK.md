@@ -12,9 +12,10 @@
 | Time and input | `Instant`, `Duration` and `VecDeque` | Separate elapsed time and event ordering from system calls |
 | Quality checks | Cargo tests, rustfmt and Clippy | Run the same checks for every function |
 
-The Cargo library uses Rust 2024 and has no dependencies. The rendering,
-input and terminal choices are planned. Keep the core independent of terminal
-hardware, a C toolchain and game data.
+The core uses the standard library. The Linux terminal backend uses `rustix`
+for safe termios access and byte reads. Immediate reads use `VMIN=0` and
+`VTIME=0`, so file flags stay unchanged. Tests use `rustix-openpty` to check
+that the terminal regains its original settings, including a custom echo mode.
 
 ## Check your workstation
 
@@ -66,11 +67,6 @@ Use `cargo run -- …` only after adding a binary target.
 
 ## Decisions for later
 
-- **Terminal access.** Evaluate a safe POSIX wrapper such as `rustix` for
-  terminal settings and polling. Verify that the chosen approach can deliver
-  raw bytes and restore the original settings after interruption.
-- **Argument parsing.** Start with `std::env::args_os` to preserve paths and
-  single-dash options. Keep arguments intended for the engine intact.
 - **Engine integration.** Decide how to supply frames and receive input after
   the frontend works with fixtures. If a C adapter is chosen, isolate its ABI,
   ownership rules and build requirements. No engine is bundled here.
