@@ -83,6 +83,22 @@ impl Rgb {
     }
 }
 
+impl Rgb {
+    /// Base ANSI colors, with the original frontend's orange-tinted yellow.
+    pub(crate) fn ansi8(self) -> u8 {
+        const BASE: [Rgb; 8] = [
+            Rgb(0, 0, 0),
+            Rgb(255, 0, 0),
+            Rgb(0, 255, 0),
+            Rgb(255, 128, 0),
+            Rgb(0, 0, 255),
+            Rgb(255, 0, 255),
+            Rgb(0, 255, 255),
+            Rgb(255, 255, 255),
+        ];
+        self.nearest_code(&BASE)
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -120,6 +136,26 @@ mod tests {
             (Rgb(85, 85, 255), 94),
         ] {
             assert_eq!(color.ansi16(), code, "{color:?}");
+        }
+    }
+
+    #[test]
+    fn ansi8_selects_the_base_colors_with_no_bright_codes() {
+        for (color, code) in [
+            (Rgb(0, 0, 0), 30),
+            (Rgb(127, 0, 0), 30),
+            (Rgb(128, 0, 0), 31),
+            (Rgb(255, 0, 0), 31),
+            (Rgb(0, 255, 0), 32),
+            (Rgb(255, 128, 0), 33),
+            (Rgb(0, 0, 255), 34),
+            (Rgb(255, 0, 255), 35),
+            (Rgb(0, 255, 255), 36),
+            (Rgb(255, 255, 255), 37),
+            (Rgb(15, 15, 15), 30),
+            (Rgb(240, 240, 240), 37),
+        ] {
+            assert_eq!(color.ansi8(), code, "{color:?}");
         }
     }
 }

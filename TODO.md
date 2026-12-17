@@ -1,6 +1,6 @@
 # Rust port checklist
 
-**Next task** — Quantize to the eight base ANSI colors.
+**Next task** — Render monochrome sextants on light and dark terminals.
 The first visible milestone is a synthetic color pattern rendered in a terminal.
 It needs no engine or game data.
 
@@ -44,7 +44,7 @@ and review the diff. Check the box with the change and make
 - [x] Add sextant mode. Test all 64 masks, including blank and full cells.
 - [x] Add 8-bit color conversion. Verify grayscale, channel extremes and palette boundaries.
 - [x] Add 4-bit color conversion. Exercise VGA colors, dark grays and bright backgrounds.
-- [ ] Add 3-bit color conversion. Check the eight base colors and perceptual boundaries.
+- [x] Add 3-bit color conversion. Check the eight base colors and perceptual boundaries.
 - [ ] Add light and dark modes for sextants. Verify opposite contrast and absence of ANSI color codes.
 - [ ] Add deterministic noise tests using fixed timestamps. Verify disabling noise and the default 24-bit path leave colors unchanged.
 

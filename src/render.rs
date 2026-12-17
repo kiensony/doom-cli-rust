@@ -64,6 +64,7 @@ impl Cell {
                 continue;
             };
             match mode {
+                ColorMode::Ansi8 => write!(output, "\x1b[{}m", rgb.ansi8() + (plane - 38)),
                 ColorMode::Ansi16 => write!(output, "\x1b[{}m", rgb.ansi16() + (plane - 38)),
                 ColorMode::Ansi256 => write!(output, "\x1b[{plane};5;{}m", rgb.ansi256()),
                 _ => write!(output, "\x1b[{plane};2;{r};{g};{b}m"),
@@ -462,5 +463,12 @@ mod tests {
         let mut bytes = Vec::new();
         Cell::half(Rgb(85, 85, 85), Rgb(255, 255, 255)).encode(&mut bytes, ColorMode::Ansi16);
         assert_eq!(bytes, "\x1b[90m\x1b[107m▀".as_bytes());
+    }
+
+    #[test]
+    fn ansi8_base_colors_have_matching_backgrounds() {
+        let mut bytes = Vec::new();
+        Cell::half(Rgb(255, 0, 0), Rgb(0, 0, 255)).encode(&mut bytes, ColorMode::Ansi8);
+        assert_eq!(bytes, "\x1b[31m\x1b[44m▀".as_bytes());
     }
 }
