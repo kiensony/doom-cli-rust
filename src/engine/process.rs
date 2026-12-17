@@ -105,7 +105,10 @@ impl ProcessEngine {
         })
     }
 
-    fn close(&mut self) -> io::Result<()> {
+    /// Close the pipes and wait for a successful exit. Report a failed
+    /// exit or an engine that ignores EOF for more than 250 ms. Further
+    /// ticks after shutdown return None.
+    pub fn close(&mut self) -> io::Result<()> {
         if self.finished {
             return Ok(());
         }

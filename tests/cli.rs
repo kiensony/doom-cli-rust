@@ -151,3 +151,19 @@ fn noise_strength_rejects_bad_values_before_terminal_setup() {
         );
     }
 }
+
+#[test]
+fn reports_engine_failure_after_the_last_requested_frame() {
+    // Consume one event-free request, send a valid all-black frame and fail.
+    let script = "head -c 13 >/dev/null; printf F; head -c 64768 /dev/zero; exit 7";
+    let out = run(&[
+        "--engine", "/bin/sh", "--frames", "1", "-columns", "3", "--", "-c", script,
+    ]);
+    assert_eq!(out.stdout, b"\x1b[48;2;0;0;0m   \x1b[0m\n");
+    assert_eq!(out.status.code(), Some(1));
+    let error = String::from_utf8(out.stderr).unwrap();
+    assert!(
+        error.contains("engine exited") && error.contains('7'),
+        "{error}"
+    );
+}

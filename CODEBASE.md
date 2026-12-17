@@ -110,6 +110,8 @@ is specific to the Rust frontend. A stock C executable would need an adapter.
 The client starts a trusted executable directly and exchanges messages over
 private pipes. It allows two seconds for the entire tick. On shutdown it
 closes the pipes and gives the child 250 ms to exit before terminating it.
+The CLI checks the exit status even after receiving the last requested
+frame. Library callers can use `ProcessEngine::close` to check it explicitly.
 
 ## Compatibility decisions
 

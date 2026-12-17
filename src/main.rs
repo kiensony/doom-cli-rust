@@ -80,7 +80,8 @@ fn run(cli: Cli) -> io::Result<()> {
     if let Mode::Engine(path) = cli.mode {
         let mut engine = ProcessEngine::spawn(&path, &cli.engine_args)
             .map_err(|e| io::Error::new(e.kind(), format!("cannot launch {path:?}: {e}")))?;
-        drive(&mut engine)
+        drive(&mut engine)?;
+        engine.close()
     } else {
         drive(&mut Bars::default())
     }
