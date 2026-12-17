@@ -67,6 +67,6 @@ and review the diff. Check the box with the change and make
 
 ## Optional improvements
 
-- [ ] Add automated formatting, lint and test checks for changes.
+- [x] Add automated formatting, lint and test checks for changes.
 - [ ] Measure frame time and bytes per frame on a repeatable synthetic workload before optimizing output.
 - [ ] Evaluate box filtering and configurable noise strength as extensions. The pinned C parser rejects both options.

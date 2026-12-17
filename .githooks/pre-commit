@@ -1,0 +1,8 @@
+#!/bin/sh
+# Check the index for whitespace errors and the working tree for Rust errors.
+set -eu
+git diff --cached --check
+cargo fmt --all -- --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked --all-targets
+cargo test --locked --doc

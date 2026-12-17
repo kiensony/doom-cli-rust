@@ -128,6 +128,14 @@ focused command selects it.
 
 ## Verify the function
 
+Run `git -c core.hooksPath=.githooks hook run pre-commit` for the combined
+checks. The [local hook](.githooks/pre-commit) runs formatting, Clippy, all
+targets and doc tests against the working tree. It also checks staged
+whitespace. With mixed edits, review the staged diff separately. To run
+the checks automatically on a single commit, use
+`git -c core.hooksPath=.githooks commit -m "your message"`. This leaves
+your usual hook configuration unchanged.
+
 For future functions, replace `frame_size` with the relevant test filter. Check
 the focused test count. Format only changes you intend to keep and inspect the
 diff for unrelated formatting.

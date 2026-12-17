@@ -83,6 +83,8 @@ cargo test --locked
 
 Run `cargo test --locked --lib frame_size` to check the [sample dimensions](CODEBASE.md#frame-path)
 for all four terminal character sets.
+Run `git -c core.hooksPath=.githooks hook run pre-commit` for the full
+[local checks](HOW_TO_IMPLEMENT_FUNCTION.md#verify-the-function).
 
 ## Start here
 
