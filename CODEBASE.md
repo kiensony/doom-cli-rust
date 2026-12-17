@@ -37,8 +37,9 @@ indices stay the same.
 3. Group samples into terminal cells. A half block uses the upper sample as
    foreground and the lower one as background. Larger groups use a brightness
    split to choose two colors and a glyph.
-4. Encode UTF-8 and ANSI bytes in a reusable buffer, reset attributes at row
-   boundaries and write the frame. Count stats lines separately from image rows.
+4. Encode UTF-8 and ANSI bytes in a reusable buffer, emitting only color
+   changes within each row. Reset attributes at the end of colored rows.
+   Monochrome frames contain only glyphs and line endings.
 
 | `-charset` | Samples per cell | Sample grid at 80 columns | Image cells |
 | --- | --- | --- | --- |

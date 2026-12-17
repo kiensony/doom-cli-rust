@@ -82,3 +82,18 @@ the median duration of five 100-frame batches at 80 columns. It measures
 sampling and encoding in memory. It excludes terminal writes and the engine
 process. The input and timestamps are fixed so byte counts are comparable
 between runs. Timing varies by machine and system load.
+
+At baseline `f45018a`, adjacent cells repeated the same ANSI colors. Keeping
+the active foreground and background until each row reset produced these
+results on the development host. Times are microseconds per frame.
+
+| Workload | Bytes before | Bytes after | Time before | Time after |
+| --- | ---: | ---: | ---: | ---: |
+| Bars, half, true color | 74,145 | 14,421 | 572.8 | 199.2 |
+| Bars, sextant, true color | 39,015 | 6,974 | 533.6 | 340.3 |
+| Detail, sextant, true color | 83,292 | 83,292 | 828.7 | 788.5 |
+| Detail, sextant, 8-bit | 52,549 | 52,549 | 724.2 | 688.5 |
+
+Decoded glyphs and colors matched the baseline across 18 valid mode pairs,
+four widths, two noise settings and four timestamps each. Repeated colors
+give the clearest savings. Timings are observations from one run.

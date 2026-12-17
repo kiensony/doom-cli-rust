@@ -78,13 +78,26 @@ impl Cell {
 
     /// Append ANSI attributes followed by one UTF-8 glyph.
     pub fn encode(self, output: &mut Vec<u8>, mode: ColorMode) {
-        for (plane, color) in [(38, self.foreground), (48, Some(self.background))] {
+        self.encode_in_row(output, mode, &mut [None; 2]);
+    }
+
+    fn encode_in_row(self, output: &mut Vec<u8>, mode: ColorMode, active: &mut [Option<Rgb>; 2]) {
+        for (index, color) in [self.foreground, Some(self.background)]
+            .into_iter()
+            .enumerate()
+        {
             let Some(rgb @ Rgb(r, g, b)) = color else {
                 continue;
             };
+            if active[index] == color {
+                continue;
+            }
+            active[index] = color;
+            let offset = if index == 0 { 0 } else { 10 };
+            let plane = 38 + offset;
             match mode {
-                ColorMode::Ansi8 => write!(output, "\x1b[{}m", rgb.ansi8() + (plane - 38)),
-                ColorMode::Ansi16 => write!(output, "\x1b[{}m", rgb.ansi16() + (plane - 38)),
+                ColorMode::Ansi8 => write!(output, "\x1b[{}m", rgb.ansi8() + offset),
+                ColorMode::Ansi16 => write!(output, "\x1b[{}m", rgb.ansi16() + offset),
                 ColorMode::Ansi256 => write!(output, "\x1b[{plane};5;{}m", rgb.ansi256()),
                 ColorMode::TrueColor => write!(output, "\x1b[{plane};2;{r};{g};{b}m"),
                 ColorMode::Light | ColorMode::Dark => break,
@@ -168,6 +181,7 @@ impl Renderer {
         }
         self.bytes.clear();
         for rows in self.samples.chunks_exact(grid.width * cell_height) {
+            let mut active = [None; 2];
             for x in (0..grid.width).step_by(cell_width) {
                 let cell = match options.charset {
                     Charset::Space => Cell::space(rows[x]),
@@ -193,7 +207,7 @@ impl Renderer {
                         options.color,
                     ),
                 };
-                cell.encode(&mut self.bytes, options.color);
+                cell.encode_in_row(&mut self.bytes, options.color, &mut active);
             }
             if !options.color.monochrome() {
                 self.bytes.extend_from_slice(b"\x1b[0m");
@@ -340,7 +354,7 @@ mod tests {
             assert_eq!(row.matches('▀').count(), 80);
         }
         let small = renderer.render(&frame, &half(3)).unwrap();
-        let expected = "\x1b[38;2;255;0;0m\x1b[48;2;0;0;255m▀".repeat(3) + "\x1b[0m\n";
+        let expected = "\x1b[38;2;255;0;0m\x1b[48;2;0;0;255m▀▀▀\x1b[0m\n";
         assert_eq!(small, expected.as_bytes());
     }
 
@@ -520,7 +534,7 @@ mod tests {
             ..half(3)
         };
         let row = renderer.render(&frame, &options).unwrap();
-        let expected = "\x1b[38;5;196m\x1b[48;5;244m▀".repeat(3) + "\x1b[0m\n";
+        let expected = "\x1b[38;5;196m\x1b[48;5;244m▀▀▀\x1b[0m\n";
         assert_eq!(std::str::from_utf8(row).unwrap(), expected);
     }
 
@@ -620,6 +634,47 @@ mod tests {
         assert_ne!(
             gray_frame_at(ColorMode::Ansi8, false, 0, 75),
             gray_frame_at(ColorMode::Ansi8, true, 0, 75)
+        );
+    }
+
+    #[test]
+    fn sgr_state_is_reused_across_cells_and_reset_each_row() {
+        let palette = [Rgb(12, 34, 56); 256];
+        let frame = IndexedFrame::new(
+            FrameSize {
+                width: 1,
+                height: 1,
+            },
+            1,
+            &[0],
+            &palette,
+        )
+        .unwrap();
+        let mut renderer = Renderer::default();
+        let bytes = renderer.render(&frame, &half(6)).unwrap();
+        let row = "\x1b[38;2;12;34;56m\x1b[48;2;12;34;56m▀▀▀▀▀▀\x1b[0m\n";
+        assert_eq!(std::str::from_utf8(bytes).unwrap(), row.repeat(2));
+    }
+
+    #[test]
+    fn sgr_updates_only_the_plane_that_changed() {
+        let mut palette = [Rgb::default(); 256];
+        palette[1] = Rgb(255, 0, 0);
+        let frame = IndexedFrame::new(
+            FrameSize {
+                width: 3,
+                height: 2,
+            },
+            3,
+            &[0, 1, 1, 0, 0, 1],
+            &palette,
+        )
+        .unwrap();
+        let mut renderer = Renderer::default();
+        let bytes = renderer.render(&frame, &half(3)).unwrap();
+        assert_eq!(
+            std::str::from_utf8(bytes).unwrap(),
+            "\x1b[38;2;0;0;0m\x1b[48;2;0;0;0m▀\x1b[38;2;255;0;0m▀\x1b[48;2;255;0;0m▀\x1b[0m\n"
         );
     }
 }
